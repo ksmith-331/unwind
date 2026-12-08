@@ -12,7 +12,7 @@ import { theme } from '@/theme';
 
 const PROJECT_TABS: readonly [SubTabDefinition, SubTabDefinition] = [
   { label: 'In Progress', route: '/projects', active: false },
-  { label: 'To Do', route: '/projects/todo', active: false },
+  { label: 'Saved', route: '/projects/saved', active: false },
 ];
 
 export function ProjectsShell() {
@@ -27,14 +27,14 @@ export function ProjectsShell() {
   const activeSubTab = useActiveSubTab(
     [
       { key: 'progress', routes: ['/projects'] },
-      { key: 'todo', routes: ['/projects/todo'] },
+      { key: 'saved', routes: ['/projects/saved'] },
     ],
     'progress',
   );
-  const isTodoActive = activeSubTab === 'todo';
+  const isSavedActive = activeSubTab === 'saved';
   const tabs: readonly [SubTabDefinition, SubTabDefinition] = [
-    { ...PROJECT_TABS[0], active: !isTodoActive },
-    { ...PROJECT_TABS[1], active: isTodoActive },
+    { ...PROJECT_TABS[0], active: !isSavedActive },
+    { ...PROJECT_TABS[1], active: isSavedActive },
   ];
   useEffect(() => {
     if (pathname.startsWith('/workspace/')) {
@@ -133,9 +133,9 @@ export function ProjectsShell() {
                 options={{ title: 'In Progress' }}
               />
               <Stack.Screen
-                name="todo"
+                name="saved"
                 listeners={{ transitionEnd: (event) => !event.data.closing && showActiveCollection() }}
-                options={{ title: 'To Do' }}
+                options={{ title: 'Saved' }}
               />
             </Stack>
           </Animated.View>

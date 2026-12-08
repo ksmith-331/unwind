@@ -18,7 +18,7 @@ export type TutorialDetail = {
   media: TutorialPreview['thumbnail'] | number;
   status: TutorialDetailStatus;
   percentProgress?: number;
-  isInToDo: boolean;
+  isSaved: boolean;
   isOwnedByCurrentUser: boolean;
   publicationStatus?: PublicationStatus;
 };

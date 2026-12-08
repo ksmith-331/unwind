@@ -31,9 +31,13 @@ export function ProjectItemCard({ item }: ProjectItemCardProps) {
   return (
     <Pressable
       accessibilityLabel={
-        item.status === 'inProgress'
-          ? `Open ${item.kind}: ${item.title}, ${item.progress}% complete`
-          : `Open bookmarked ${item.kind}: ${item.title}`
+        `Open ${item.kind}: ${item.title}, ${
+          item.status === 'in-progress'
+            ? `${item.progress ?? 0}% complete`
+            : item.status === 'completed'
+              ? 'completed'
+              : 'not started'
+        }${item.isSaved ? ', saved' : ''}`
       }
       accessibilityRole="button"
       onPress={openItem}
@@ -59,7 +63,7 @@ export function ProjectItemCard({ item }: ProjectItemCardProps) {
               style={StyleSheet.absoluteFill}
             />
           )}
-          {item.status === 'inProgress' && (
+          {item.status === 'in-progress' && item.progress !== undefined && (
             <View style={[styles.progressBadge, { backgroundColor: theme.colors[getProgressColor(item.progress)] }]}>
               <AppText variant="bodySmallStrong">{item.progress}%</AppText>
             </View>

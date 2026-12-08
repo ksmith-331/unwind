@@ -38,7 +38,7 @@ The selectable main tabs appear in this order:
 
 Switching to a different main tab preserves that destination tab's previously
 visited nested/subtab state. For example, returning to Projects after visiting
-Discover restores Projects / To Do if that was the last Projects subtab.
+Discover restores Projects / Saved if that was the last Projects subtab.
 
 Pressing the already-active main tab returns to that tab's root:
 
@@ -48,7 +48,7 @@ Pressing the already-active main tab returns to that tab's root:
 
 ## Subtab groups
 
-- **Projects:** In Progress, To Do
+- **Projects:** In Progress, Saved
 - **Discover:** Create, Learn
 - **Profile Library:** Inventory, Patterns, Tutorials
 - **Profile Stats + History:** Stats, History
@@ -58,7 +58,7 @@ SubTabs support both label taps and horizontal swipes: swipe left advances to
 the next tab, swipe right returns to the previous tab, and neither end wraps.
 Vertical scrolling and ordinary control taps remain unaffected.
 
-Projects In Progress and To Do each support local title search; changing the
+Projects In Progress and Saved each support local title search; changing the
 query filters the current list and does not change routing. Opening and
 dismissing a detail overlay preserves the originating query.
 

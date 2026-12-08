@@ -92,11 +92,13 @@ After entering through the DEV shortcut, the Landing screen provides access to t
 Projects contains:
 
 - **In Progress**
-- **To Do**
+- **Saved**
 - Pattern and Tutorial project tiles
 - Pattern and Tutorial detail overlays
 
-In Progress may contain both Patterns and Tutorials. To Do contains saved items that have not been started.
+In Progress may contain both Patterns and Tutorials. Saved is independent of
+progress and can contain Not Started, In Progress, or Completed content. Guide
+to Alpha Patterns appears in both In Progress and Saved.
 
 ### Discover
 
@@ -130,7 +132,10 @@ Pattern, Tutorial, and Inventory items can open detail views over the current sc
 - Notes and Restock information for Inventory items
 - state-dependent action bars
 
-Many persistence-dependent actions are currently placeholders. For example, actions such as completing a project, deleting an item, or adding/removing To-Do state may be visually present without changing permanent application data yet. These overlays have also only been applied to a subset of visible patterns, tutorials, and inventory items. 
+Saved and progress actions currently update only in-memory mock state. History,
+deletion, and backend persistence are not implemented. Pattern Remix is a
+placeholder and does not copy or mutate a Pattern. These overlays have only
+been applied to a subset of visible patterns, tutorials, and inventory items.
 
 ---
 
@@ -142,7 +147,7 @@ The following systems are not yet fully implemented:
 - real Sign In and registration
 - persisted authentication sessions
 - backend data synchronization
-- persisted Add/Remove To-Do changes
+- persisted Save/Remove from Saved changes
 - persisted Complete/Remove/Delete actions
 - Pattern tracking
 - Pattern editing

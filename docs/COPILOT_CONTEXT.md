@@ -8,13 +8,15 @@
 - `DATA_MODEL.md` -> conceptual data structures
 - `ENGINEERING.md` -> implementation, platform, development, and tooling
   constraints
+- `DATABASE_SCHEMA.md` -> database terminology and persistence semantics
 - `app-architecture.md` -> Figma frame/node inventory and visual reference
 
 When documents conflict, follow the authoritative document for that category.
 `app-architecture.md` does not override product behavior. Figma visual intent
 does not override finalized production requirements.
-`App Documents v2.2.docx` is a human-oriented planning/source artifact;
-normal implementation work should use the synchronized Markdown documents.
+`App Documents v4.3.docx` is the current product/UI source artifact; the
+synchronized Markdown documents are the implementation reference, with
+`DATABASE_SCHEMA.md` authoritative for database terminology and persistence.
 
 ## Current application context
 
@@ -26,7 +28,7 @@ normal implementation work should use the synchronized Markdown documents.
   returns to its root.
 - Settings is an app-level/full-screen presentation entered from Profile; it
   hides the main navigation and returns directly to Profile Home.
-- Subtab groups: Projects (In Progress / To Do), Discover (Create / Learn),
+- Subtab groups: Projects (In Progress / Saved), Discover (Create / Learn),
   Profile Library (Inventory / Patterns / Tutorials), Stats + History
   (Stats / History).
 - Shared UI concepts include `MainNavigationBar`, persistent `SubTabs`
@@ -38,6 +40,14 @@ normal implementation work should use the synchronized Markdown documents.
   `PRODUCT_SPEC.md`.
 - History records occurrences separately from current content state;
   historical completion is distinct from current completion.
+- Saved is independent of progress. In Progress items offer Continue, Restart,
+  and Complete; Restart offers restart from 0%, remove from In Progress, or
+  cancel. There is no separate Remove-from-In-Progress action-bar icon.
+- Pattern Edit/Delete depends on ownership; eligible non-owned Patterns offer
+  Remix, while Tutorials do not support Remix. In Progress ownership actions
+  are in tracking options, not the crowded detail action bar.
+- Pattern remix metadata may identify one direct `remixedFromPatternId`;
+  there is no ancestry-chain traversal or real Remix copying in the mock.
 - Use typed mock data that preserves conceptual relationships. Backend
   integration and live persistence are deferred; see `ENGINEERING.md`.
 - Pattern, Tutorial, and Inventory details use transparent modal overlays over

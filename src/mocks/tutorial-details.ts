@@ -19,7 +19,7 @@ export const guideToAlphaPatterns = {
   media: getTutorialMedia('community-guide-alpha-patterns'),
   status: 'in-progress',
   percentProgress: 71,
-  isInToDo: false,
+  isSaved: true,
   isOwnedByCurrentUser: false,
 } satisfies TutorialDetail & { status: 'in-progress'; percentProgress: number };
 
@@ -35,7 +35,7 @@ export const tutorialDetails: Record<string, TutorialDetail> = {
     reviews: tutorialCrochetLeafBorderReviews,
     media: getTutorialMedia('profile-crochet-leaf-border'),
     status: 'not-started',
-    isInToDo: false,
+    isSaved: false,
     isOwnedByCurrentUser: true,
     publicationStatus: 'published',
   },
@@ -51,7 +51,7 @@ export const tutorialDetails: Record<string, TutorialDetail> = {
     reviews: tutorialStartEndingLoopsReviews,
     media: getTutorialMedia('community-start-ending-loops'),
     status: 'not-started',
-    isInToDo: false,
+    isSaved: false,
     isOwnedByCurrentUser: false,
   },
   'tutorial-macrame-ending': {
@@ -66,7 +66,7 @@ export const tutorialDetails: Record<string, TutorialDetail> = {
     reviews: tutorialMacrameEndingReviews,
     media: getTutorialMedia('tutorial-macrame-ending'),
     status: 'not-started',
-    isInToDo: true,
+    isSaved: true,
     isOwnedByCurrentUser: false,
   },
   [guideToAlphaPatterns.tutorialId]: guideToAlphaPatterns,

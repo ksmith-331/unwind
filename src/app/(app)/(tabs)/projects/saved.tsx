@@ -4,23 +4,25 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { ProjectItemGrid } from '@/components/project-item-grid';
 import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
-import { todoProjectItems } from '@/mocks/todo-project-items';
+import { getSavedProjectItems } from '@/mocks/project-collections';
+import { useMockContentState } from '@/mocks/content-state';
 import { theme } from '@/theme';
 
-export default function ProjectsTodoRoute() {
+export default function ProjectsSavedRoute() {
   const [query, setQuery] = useState('');
+  const contentStates = useMockContentState((state) => state.contentStates);
   const visibleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return todoProjectItems.filter((item) =>
+    return getSavedProjectItems(contentStates).filter((item) =>
       item.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [query]);
+  }, [contentStates, query]);
 
   return (
     <View style={styles.page}>
       <View style={styles.search}>
         <SearchInput
-          accessibilityLabel="Search projects to do"
+          accessibilityLabel="Search saved projects"
           onChangeText={setQuery}
           placeholder="Search"
           trailingActions={[{ accessibilityLabel: 'Filter projects', icon: SEARCH_FILTER_ICON }]}

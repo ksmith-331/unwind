@@ -2,7 +2,8 @@
 
 This document is authoritative for product behavior and feature requirements.
 Implementation and platform constraints belong in `ENGINEERING.md`;
-navigation structure belongs in `NAVIGATION.md`.
+navigation structure belongs in `NAVIGATION.md`. Database terminology and
+persistence semantics belong in `DATABASE_SCHEMA.md`.
 
 ## Purpose
 
@@ -36,37 +37,53 @@ crafting community.
 
 ## Projects
 
-Projects contains the user's patterns and tutorials in two views:
+Projects contains the user's patterns and tutorials in two independent views:
 
 - **In Progress** contains both in-progress Patterns and Tutorials and
   displays their progress.
-- **To Do** contains bookmarked content that has not been started. It does
-  not show artificial 0% progress. Starting an item conceptually moves it to
-  In Progress.
+- **Saved** contains content the user saved for reference, regardless of its
+  progress state. Saved content may be Not Started, In Progress, or Completed,
+  and may appear in both Projects views. Saved is not a progress status.
+- Progress is `NOT_STARTED`, `IN_PROGRESS`, or `COMPLETED`. Saving or removing
+  from Saved does not change progress. Starting, restarting, completing, or
+  removing from In Progress does not change Saved.
 - Both views support case-insensitive local search by title. Clearing the
   query restores the full list; no matches show `No projects found.` Search
   does not alter routing.
 - Guide to Alpha Patterns (`community-guide-alpha-patterns`) currently
-  represents an in-progress Tutorial at 71% and appears in Projects In
-  Progress.
+  represents a Saved, in-progress Tutorial at 71% and appears in Projects In
+  Progress and Projects Saved.
 
-Pattern actions depend on ownership and current state. A pattern can be viewed
-with its description and reviews, started or continued in tracking, edited
-in supported contexts, marked complete while in progress, bookmarked or
-removed from To Do, or removed from In Progress. Pattern Edit is not limited
-to user-created patterns.
+Detail actions combine independent Saved, progress, and ownership/content
+eligibility state. Saved content offers **Remove from Saved** with a filled
+bookmark; unsaved content offers **Save** with an unfilled bookmark.
 
-**Delete** permanently deletes a user-owned Pattern or Tutorial. **Remove**
-only removes content from To Do or In Progress and does not delete it. Delete
-and To-Do mutations remain non-functional until persistence is implemented.
+Progress actions are **Start** when Not Started; **Continue**, **Restart**, and
+**Complete** when In Progress; and **Restart** when Completed. Restarting
+In Progress offers three choices: restart from 0% and remain In Progress,
+remove from In Progress and return to Not Started, or cancel. Restarting
+Completed content moves it back to In Progress.
 
-Tutorials can be viewed with their description and reviews, started or
-continued, marked complete while in progress, bookmarked or removed from To
-Do, or removed from In Progress. Editing is available for user-owned
-tutorials.
-In-progress Tutorial detail offers Continue, Restart, Complete, and Remove.
-Until shared persistence is implemented, only Continue navigates; Restart,
-Complete, and Remove are non-mutating placeholders.
+Owned Patterns and Tutorials offer **Edit** and **Delete** when not In
+Progress. An eligible, non-owned Pattern offers **Remix**, not Edit. A
+non-owned Tutorial offers neither Edit nor Remix. Ownership-management actions
+are omitted from the detail action bar while content is In Progress; they
+belong in the tracking environment's options. There is no separate
+Remove-from-In-Progress action-bar icon.
+
+**Delete** permanently deletes a user-owned Pattern or Tutorial. **Save** and
+**Remove from Saved** update the current in-memory mock state only; they are
+not persisted. Delete remains a non-mutating placeholder.
+
+Remixing is available only for a public, published, non-archived Pattern not
+owned by the current user. A Remix is a new Pattern and does not edit or copy
+the original in this mock checkpoint. Pattern details may show
+`Remixed From: [pattern name] by [pattern author]` and link to that direct
+source; ancestry-chain traversal is not part of this checkpoint. Tutorials do
+not support Remix.
+Start and Continue navigate to the existing mock tracking/view workspaces.
+Restart and Complete update only in-memory mock progress; they do not write
+History or persist state.
 
 User-created Patterns and Tutorials share a publication lifecycle with Draft
 and Published states. Published owned content may show its publication status
@@ -96,10 +113,12 @@ pages, which may scroll. Reviews require a username, rating, and date; written
 text and an image are optional. The full Reviews view supports rating-only
 reviews without placeholder text.
 
-Detail actions derive from typed current content/user state rather than only
-from the originating screen. Patterns may offer Edit for community and
-user-created content where the applicable action set allows it. Tutorial
-Edit is available only for user-created tutorials.
+Detail actions derive from Saved state, progress state, and ownership/content
+eligibility rather than only from the originating screen. Owned Patterns and
+Tutorials offer Edit and Delete outside In Progress; eligible non-owned
+Patterns offer Remix; non-owned Tutorials offer neither Edit nor Remix.
+Ownership actions are available from the tracking environment rather than the
+detail action bar while content is In Progress.
 
 Inventory detail presents paired item photos and structured Brand, Color,
 Type, Size, SKU, and Stocked At/vendor information, followed by bounded Notes
@@ -107,8 +126,8 @@ and Restock previews. Vendor labels are informational. Notes and Restock open
 local pages within the same overlay. Inventory detail offers Duplicate, Edit,
 and Delete; these actions remain non-mutating placeholders until supported
 creation, editing, and persistence flows exist. Deleting an Inventory item
-must not be confused with removing a Pattern or Tutorial from To Do or
-In Progress.
+must not be confused with removing a Pattern or Tutorial from Saved or
+changing its progress.
 
 ## Discover
 
@@ -125,7 +144,8 @@ In Progress.
   sections and complete combined result list.
 - A future filter may exclude personal patterns.
 - Patterns can be viewed, started or continued in tracking, edited when
-  user-owned, and added to or removed from To Do.
+  user-owned, remixed when eligible and not owned, and added to or removed from
+  Saved.
 
 ### Learn
 
@@ -148,7 +168,7 @@ In Progress.
   sections and complete combined result list.
 - A future filter may exclude personal tutorials.
 - Tutorials can be viewed, started or continued, and added to or removed from
-  To Do. User-owned tutorials can be edited.
+  Saved. User-owned tutorials can be edited; Tutorials do not support Remix.
 
 ## Profile
 
@@ -208,9 +228,16 @@ previous completed HistoryItem. History supports searching by content; dates
 and other future behavior are defined in the data model and design as
 applicable.
 
+The intended occurrence behavior is defined by `DATABASE_SCHEMA.md`: restarting
+an In Progress item from 0% abandons its current occurrence and creates a new
+In Progress occurrence; removing it from In Progress abandons the current
+occurrence and returns current progress to Not Started without changing Saved;
+restarting Completed content creates another History occurrence. History
+mutation is not implemented in the current mock.
+
 ## Search
 
-Text search is case-insensitive. Projects In Progress and To Do, Discover
+Text search is case-insensitive. Projects In Progress and Saved, Discover
 Create and Learn, Profile library lists, and History use local title filtering
 where implemented. The filter button remains a future capability; there is no
 production microphone or voice-search feature.

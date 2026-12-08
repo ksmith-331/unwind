@@ -109,7 +109,7 @@ navigation and fades in afterward. Shells support two or three tabs.
 
 Groups:
 
-- Projects: In Progress / To Do
+- Projects: In Progress / Saved
 - Discover: Create / Learn
 - Profile Library: Inventory / Patterns / Tutorials
 - Profile Stats + History: Stats / History
@@ -258,8 +258,22 @@ available to accessibility.
 Detail action bars are compact, centered, single-row groups whose width grows
 with their action count without exceeding the available content width. Keep
 touch targets comfortable while compacting visual spacing.
-The Add To-Do action may use the compact visible label “To-Do” while retaining
-its explicit action identity and accessible label “Add to To-Do”.
+Saved content uses a filled bookmark and the action label **Remove from Saved**;
+unsaved content uses an unfilled bookmark and **Save**. Progress actions are
+Start for Not Started; Continue, Restart, and Complete for In Progress; and
+Restart for Completed. Restart while In Progress presents restart from 0%,
+remove from In Progress, and cancel choices. There is no dedicated
+Remove-from-In-Progress action-bar icon.
+
+Ownership actions are Edit and Delete for owned Patterns and Tutorials, and
+Remix with the Pencil-style icon for eligible non-owned Patterns. Non-owned
+Tutorials have no Edit or Remix action. Hide ownership-management actions from
+the detail action bar while content is In Progress; provide them in the
+tracking environment options instead.
+
+When Pattern remix ancestry is present, show a link in Pattern metadata and
+the Description page using `Remixed From: [pattern name] by [pattern author]`.
+Tutorials have no Remix metadata.
 
 ## Accessibility
 

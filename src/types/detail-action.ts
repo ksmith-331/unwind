@@ -3,10 +3,10 @@ export type DetailActionId =
   | 'continue'
   | 'edit'
   | 'complete'
-  | 'remove'
-  | 'add-to-do'
-  | 'remove-to-do'
+  | 'save'
+  | 'remove-saved'
   | 'restart'
+  | 'remix'
   | 'delete'
   | 'duplicate';
 

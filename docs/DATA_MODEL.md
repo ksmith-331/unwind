@@ -1,15 +1,17 @@
 # UnWind Conceptual Data Model
 
 This document describes conceptual application data, not a database schema or
-implementation contract. IDs are identifiers; relationships are described
-in words to avoid prescribing a storage technology.
+implementation contract. `DATABASE_SCHEMA.md` is authoritative for database
+terminology and persistence semantics. IDs are identifiers; relationships are
+described in words to avoid prescribing a storage technology.
 
 ## Content
 
 - **Pattern:** `patternID`, project type, optional project subtype,
   `patternName`, `patternDescription`, `createdBy`, `createdOn`, publication
   status (`DRAFT` or `PUBLISHED`), visibility (`PUBLIC` or `PRIVATE`),
-  associated reviews, and pattern details.
+  optional direct remix source (`remixedFromPatternId`), associated reviews,
+  and pattern details.
 - **Tutorial:** `tutorialID`, project type, optional project subtype,
   `tutorialName`, `tutorialDescription`, `createdBy`, `createdOn`, associated
   reviews, publication status (`DRAFT` or `PUBLISHED`), visibility (`PUBLIC`
@@ -29,19 +31,20 @@ in words to avoid prescribing a storage technology.
 ## User relationships to content
 
 - **UserPattern:** `userPatternID`, user ID, `patternID`, current status
-  (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETED`), whether the pattern is in
-  the user's To Do list, percent progress, and created/started/completed
-  dates. The To Do relationship is distinct from `NOT_STARTED`: it
-  distinguishes saved, not-started content from not-started content that is
-  not bookmarked. This describes the user's current relationship to the
-  pattern.
+  (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETED`), nullable Saved timestamp
+  (`saved_at`), percent progress, and created/started/completed dates. Saved
+  state is independent of progress, so a Pattern may be Saved or not Saved in
+  any progress state. This describes the user's current relationship to the
+  Pattern.
 - **UserTutorial:** `userTutorialID`, `tutorialID`, current status
-  (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETED`), whether the tutorial is in
-  the user's To Do list, percent progress, and created/started/completed
-  dates. The To Do relationship is distinct from `NOT_STARTED`: it
-  distinguishes saved, not-started content from not-started content that is
-  not bookmarked. This describes the user's current relationship to the
-  tutorial.
+  (`NOT_STARTED`, `IN_PROGRESS`, or `COMPLETED`), nullable Saved timestamp
+  (`saved_at`), percent progress, and created/started/completed dates. Saved
+  state is independent of progress, so a Tutorial may be Saved or not Saved in
+  any progress state. This describes the user's current relationship to the
+  Tutorial.
+- `remixedFromPatternId` identifies only the direct source Pattern. It is
+  Pattern metadata and does not apply to Tutorials; ancestry-chain traversal
+  is not defined here.
 - Current completion can change when a user restarts content. It is not the
   same as historical completion recorded by a HistoryItem.
 
@@ -82,6 +85,13 @@ historical occurrence remains completed if the current content is restarted;
 it must not be overwritten by current UserPattern/UserTutorial state.
 `occurredOn` records when the occurrence happened and supports chronological
 History behavior.
+
+The intended History transitions are authoritative in `DATABASE_SCHEMA.md`:
+restarting In Progress content from 0% abandons the current occurrence and
+creates a new In Progress occurrence; removing content from In Progress
+abandons the occurrence and returns current progress to Not Started; restarting
+Completed content creates a new occurrence. These transitions do not change
+Saved. History persistence is not implemented in the current mock.
 
 ## Presentation data
 

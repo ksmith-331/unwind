@@ -1,5 +1,5 @@
 import type { DifficultyLevel, PatternPreview } from '@/types/pattern-preview';
-import type { DetailActionId } from '@/types/detail-action';
+import type { DetailAction } from '@/types/detail-action';
 import type { PublicationStatus } from '@/types/publication-status';
 import type { Review } from '@/types/review';
 
@@ -17,33 +17,18 @@ export type PatternDetail = {
   reviewCount: number;
   media: PatternPreview['thumbnail'] | number;
   status: PatternDetailStatus;
-  isInToDo: boolean;
+  isSaved: boolean;
   isOwnedByCurrentUser: boolean;
   publicationStatus?: PublicationStatus;
   percentProgress?: number;
-};
-
-export type PatternDetailActionId = Extract<
-  DetailActionId,
-  | 'start'
-  | 'continue'
-  | 'edit'
-  | 'complete'
-  | 'remove'
-  | 'add-to-do'
-  | 'remove-to-do'
-  | 'delete'
->;
-
-export type PatternDetailAction = {
-  id: PatternDetailActionId;
-  label: string;
+  canRemix?: boolean;
+  remixedFromPatternId?: string;
 };
 
 export type PatternActionResolution =
   | {
       supported: true;
-      actions: readonly PatternDetailAction[];
+      actions: readonly DetailAction[];
     }
   | {
       supported: false;

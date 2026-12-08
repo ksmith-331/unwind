@@ -18,33 +18,22 @@ const ACTION_ICONS: Record<
   start: { ios: 'play.circle', android: 'play_circle', web: 'play_circle' },
   continue: { ios: 'arrow.right.circle', android: 'arrow_circle_right', web: 'arrow_circle_right' },
   edit: { ios: 'square.and.pencil', android: 'edit', web: 'edit' },
+  remix: { ios: 'square.and.pencil', android: 'edit', web: 'edit' },
   complete: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' },
-  remove: { ios: 'trash', android: 'delete', web: 'delete' },
-  'add-to-do': { ios: 'bookmark', android: 'bookmark', web: 'bookmark' },
-  'remove-to-do': { ios: 'trash', android: 'delete', web: 'delete' },
+  save: { ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' },
+  'remove-saved': { ios: 'bookmark.fill', android: 'bookmark', web: 'bookmark' },
   restart: { ios: 'arrow.counterclockwise', android: 'restart_alt', web: 'restart_alt' },
   delete: { ios: 'trash', android: 'delete', web: 'delete' },
   duplicate: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
-};
-
-const ACTION_PRESENTATION_OVERRIDES: Partial<
-  Record<DetailActionId, { label: string; accessibilityLabel: string }>
-> = {
-  'add-to-do': { label: 'To-Do', accessibilityLabel: 'Add to To-Do' },
-  'remove-to-do': {
-    label: 'Remove',
-    accessibilityLabel: 'Remove from To Do',
-  },
 };
 
 export function DetailActionBar({ actions, onAction }: DetailActionBarProps) {
   return (
     <View style={styles.bar}>
       {actions.map((action) => {
-        const presentation = ACTION_PRESENTATION_OVERRIDES[action.id];
         return (
           <Pressable
-            accessibilityLabel={presentation?.accessibilityLabel ?? action.label}
+            accessibilityLabel={action.label}
             accessibilityRole="button"
             key={action.id}
             onPress={() => onAction(action)}
@@ -57,7 +46,7 @@ export function DetailActionBar({ actions, onAction }: DetailActionBarProps) {
               tintColor={theme.colors.textOnDark}
             />
             <AppText color="textOnDark" style={styles.label} variant="caption">
-              {presentation?.label ?? action.label}
+              {action.label}
             </AppText>
           </Pressable>
         );

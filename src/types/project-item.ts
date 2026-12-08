@@ -1,22 +1,11 @@
 import type { ContentMediaSource } from '@/types/content-media';
 
-type ProjectItemBase = {
+export type ProjectItem = {
   id: string;
+  kind: 'pattern' | 'tutorial';
   title: string;
   thumbnail: ContentMediaSource;
+  status: 'not-started' | 'in-progress' | 'completed';
+  isSaved: boolean;
+  progress?: number;
 };
-
-type ProjectItemKind = 'pattern' | 'tutorial';
-
-export type InProgressProjectItem = ProjectItemBase & {
-  kind: ProjectItemKind;
-  status: 'inProgress';
-  progress: number;
-};
-
-export type TodoProjectItem = ProjectItemBase & {
-  kind: ProjectItemKind;
-  status: 'todo';
-};
-
-export type ProjectItem = InProgressProjectItem | TodoProjectItem;

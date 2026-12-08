@@ -33,8 +33,14 @@ type ContentDetailPresentationProps = {
     percentProgress?: number;
     publicationStatus?: PublicationStatus;
   };
+  remixedFromPattern?: {
+    patternId: string;
+    title: string;
+    creator?: string;
+  };
   contentType: 'Pattern' | 'Tutorial';
   layoutVariant?: 'standard' | 'compact-pattern';
+  onOpenRemixedPattern?: () => void;
   onOpenDescription: () => void;
   onOpenReviews: () => void;
 };
@@ -53,8 +59,10 @@ const PUBLICATION_CHECK_ICON: ComponentProps<typeof SymbolView>['name'] = {
 
 export function ContentDetailPresentation({
   detail,
+  remixedFromPattern,
   contentType,
   layoutVariant = 'standard',
+  onOpenRemixedPattern,
   onOpenDescription,
   onOpenReviews,
 }: ContentDetailPresentationProps) {
@@ -142,6 +150,12 @@ export function ContentDetailPresentation({
             <AppText variant="body">
               Type: <AppText color="primaryText">{detail.type}</AppText>
             </AppText>
+          ) : null}
+          {remixedFromPattern && onOpenRemixedPattern ? (
+            <RemixedFromPatternLink
+              onPress={onOpenRemixedPattern}
+              pattern={remixedFromPattern}
+            />
           ) : null}
           <View
             accessible
@@ -270,6 +284,31 @@ export function ContentDetailPresentation({
         />
       </Pressable>
     </ScrollView>
+  );
+}
+
+export function RemixedFromPatternLink({
+  pattern,
+  onPress,
+}: {
+  pattern: { title: string; creator?: string };
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={`Remixed from ${pattern.title}${
+        pattern.creator ? ` by ${pattern.creator}` : ''
+      }`}
+      accessibilityRole="button"
+      onPress={onPress}>
+      <AppText variant="body">
+        Remixed From:{' '}
+        <AppText color="primaryText">
+          {pattern.title}
+          {pattern.creator ? ` by ${pattern.creator}` : ''}
+        </AppText>
+      </AppText>
+    </Pressable>
   );
 }
 

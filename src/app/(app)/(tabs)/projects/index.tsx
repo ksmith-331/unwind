@@ -4,17 +4,19 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { ProjectItemGrid } from '@/components/project-item-grid';
 import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
-import { projectItems } from '@/mocks/project-items';
+import { useMockContentState } from '@/mocks/content-state';
+import { getInProgressProjectItems } from '@/mocks/project-collections';
 import { theme } from '@/theme';
 
 export default function ProjectsInProgressRoute() {
   const [query, setQuery] = useState('');
+  const contentStates = useMockContentState((state) => state.contentStates);
   const visibleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return projectItems.filter((item) =>
+    return getInProgressProjectItems(contentStates).filter((item) =>
       item.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [query]);
+  }, [contentStates, query]);
 
   return (
     <View style={styles.page}>

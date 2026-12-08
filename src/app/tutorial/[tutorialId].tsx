@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -17,6 +18,10 @@ import {
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
 import { tutorialDetails } from '@/mocks/tutorial-details';
+import {
+  getMockContentKey,
+  useMockContentState,
+} from '@/mocks/content-state';
 import type { DetailAction } from '@/types/detail-action';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -28,8 +33,21 @@ export default function TutorialDetailRoute() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { tutorialId } = useLocalSearchParams<{ tutorialId: string }>();
-  const tutorial =
+  const baseTutorial =
     typeof tutorialId === 'string' ? tutorialDetails[tutorialId] : undefined;
+  const contentKey =
+    typeof tutorialId === 'string'
+      ? getMockContentKey('tutorial', tutorialId)
+      : '';
+  const contentState = useMockContentState(
+    (state) => state.contentStates[contentKey],
+  );
+  const setSaved = useMockContentState((state) => state.setSaved);
+  const setProgress = useMockContentState((state) => state.setProgress);
+  const tutorial =
+    baseTutorial && contentState
+      ? { ...baseTutorial, ...contentState }
+      : baseTutorial;
   const [page, setPage] = useState<InternalPage>('main');
   const reduceMotion = useReducedMotion();
   const popupInternalWidth = Math.max(
@@ -81,7 +99,17 @@ export default function TutorialDetailRoute() {
         return;
       }
 
-      if (action.id === 'continue' || action.id === 'start') {
+      if (action.id === 'save' || action.id === 'remove-saved') {
+        setSaved('tutorial', tutorial.tutorialId, action.id === 'save');
+      } else if (action.id === 'start') {
+        setProgress('tutorial', tutorial.tutorialId, 'in-progress');
+        closeAfterAnimation(() =>
+          router.replace({
+            pathname: '/workspace/tutorial/[tutorialId]/view',
+            params: { tutorialId: tutorial.tutorialId },
+          }),
+        );
+      } else if (action.id === 'continue') {
         closeAfterAnimation(() =>
           router.replace({
             pathname: '/workspace/tutorial/[tutorialId]/view',
@@ -95,9 +123,35 @@ export default function TutorialDetailRoute() {
             params: { tutorialId: tutorial.tutorialId },
           }),
         );
+      } else if (action.id === 'complete') {
+        setProgress('tutorial', tutorial.tutorialId, 'completed');
+      } else if (action.id === 'restart') {
+        if (tutorial.status === 'completed') {
+          setProgress('tutorial', tutorial.tutorialId, 'in-progress');
+        } else {
+          Alert.alert(
+            'Restart',
+            'Restart from 0% and remain In Progress, or remove from In Progress and return to Not Started?',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Remove from In Progress',
+                style: 'destructive',
+                onPress: () =>
+                  setProgress('tutorial', tutorial.tutorialId, 'not-started'),
+              },
+              {
+                text: 'Restart from 0%',
+                onPress: () =>
+                  setProgress('tutorial', tutorial.tutorialId, 'in-progress'),
+              },
+            ],
+            { cancelable: true },
+          );
+        }
       }
     },
-    [tutorial],
+    [setProgress, setSaved, tutorial],
   );
 
   const title =

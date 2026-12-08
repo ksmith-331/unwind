@@ -3,12 +3,15 @@
 > This document inventories Figma frames, node IDs, visual variants, and
 > reusable visual patterns. It is not authoritative for product behavior,
 > navigation behavior, or production data structures. For those decisions,
-> follow PRODUCT_SPEC.md, NAVIGATION.md, DESIGN_SYSTEM.md, and DATA_MODEL.md
-> as appropriate.
+> follow PRODUCT_SPEC.md, NAVIGATION.md, DESIGN_SYSTEM.md, DATA_MODEL.md, and
+> DATABASE_SCHEMA.md as appropriate.
 
 This document inventories the major mobile app screens present on the Figma page `App` (`1898:1191`) and identifies the primary navigation flow and reusable UI patterns.
 
 ## 1. Page confirmation
+
+Historical Figma frame names containing “To Do” are retained as supplied and
+refer to the current Projects **Saved** concept.
 
 - Confirmed page: `App`
 - Page node ID: `1898:1191`
@@ -30,7 +33,7 @@ This document inventories the major mobile app screens present on the Figma page
 | Screen / frame name | Node ID | Size | Purpose |
 | --- | --- | --- | --- |
 | Projects Tab - In Progress | `1898:1303` | `375 x 1001` | Main app dashboard showing in-progress projects and the default project home area. |
-| Projects Tab - To Do | `1898:1261` | `375 x 1001` | Secondary project list view focused on to-do tasks and upcoming work. |
+| Projects Tab - To Do | `1898:1261` | `375 x 1001` | Historical frame for the current Saved list, which can include content in any progress state. |
 | Projects Tab - Add | `1898:1926` | `74 x 215` | Floating add/task action tray rather than a standalone screen. |
 | Projects Tab - Tracking | `1898:1984` | `375 x 1200` | Progress tracking view for live project status and percentages. |
 | Projects Tab - Tracking | `2130:1119` | `375 x 1200` | Alternate tracking variant with a different visual treatment. |
@@ -45,15 +48,15 @@ This document inventories the major mobile app screens present on the Figma page
 | Screen / frame name | Node ID | Size | Purpose |
 | --- | --- | --- | --- |
 | Projects Tab - In Progress | `1898:1303` | `375 x 1001` | Project home/dashboard listing active work. |
-| Projects Tab - To Do | `1898:1261` | `375 x 1001` | Task-oriented project list view. |
+| Projects Tab - To Do | `1898:1261` | `375 x 1001` | Historical frame for the current Saved list. |
 | Projects Tab - Tracking | `1898:1984` | `375 x 1200` | Progress tracking view for project accountability. |
 | Projects Tab - Editing | `2018:1557` | `375 x 1200` | Project editing/state management view. |
 | Projects Tab - View Progress Pattern | `1898:2138` | `375 x 842` | Detail card for a pattern in progress. |
-| Projects Tab - View To Do Pattern | `2008:1416` | `375 x 842` | Detail card for a to-do item/pattern. |
+| Projects Tab - View To Do Pattern | `2008:1416` | `375 x 842` | Historical detail-frame variant for a Saved Pattern. |
 | Projects Tab - View Progress Tutorial | `2070:1824` | `375 x 842` | Tutorial detail view tied to in-progress work. |
 | Projects Tab - View Progress Pattern | `2070:1907` | `375 x 842` | Alternate pattern-detail variation. |
 | Projects Tab - View Progress Pattern | `2096:2332` | `375 x 842` | Another pattern-detail variant. |
-| Projects Tab - View To Do Pattern | `2096:2369` | `375 x 842` | Alternate to-do-pattern detail variation. |
+| Projects Tab - View To Do Pattern | `2096:2369` | `375 x 842` | Alternate historical detail-frame variant for a Saved Pattern. |
 | Projects Tab - View Progress Tutorial | `2123:950` | `375 x 842` | Alternate tutorial-detail variation. |
 
 ### Discover
@@ -100,7 +103,7 @@ The page clearly contains multiple screens that are not fully separate routes bu
   - `Projects Tab - View Progress Pattern` (`2070:1907`)
   - `Projects Tab - View Progress Pattern` (`2096:2332`)
 
-- To-do pattern detail variants
+- Saved-pattern detail frame variants
   - `Projects Tab - View To Do Pattern` (`2008:1416`)
   - `Projects Tab - View To Do Pattern` (`2096:2369`)
 
@@ -157,7 +160,7 @@ This page appears to represent a mobile app with a project-driven home flow:
 - Entry/authentication layer
   - Login and landing screens
 - Core app work area
-  - In-progress projects, to-do list, tracking, editing
+  - In-progress projects, Saved list, tracking, editing
 - Discovery/content layer
   - Discover tab for creating and learning
 - Personal layer

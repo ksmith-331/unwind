@@ -73,7 +73,7 @@ can produce an order-dependent stack overflow when directly loading nested
 Projects routes such as:
 
 - `/projects`
-- `/projects/todo`
+- `/projects/saved`
 
 The error occurs inside Expo's web server-rendering path
 (`escapeTextForBrowser`). Current investigation found no recursive component,
@@ -83,3 +83,12 @@ currently unaffected.
 
 Re-evaluate this issue if Expo/Expo Router is upgraded, web becomes a supported
 UnWind platform, or the same behavior appears on iOS or Android.
+
+Projects Saved and progress are represented independently in the in-memory
+mock model. This does not add real Saved, progress, or History persistence;
+`DATABASE_SCHEMA.md` remains authoritative for database terminology and
+intended persistence behavior.
+
+## Known development issue: ESLint
+
+ESLint is not currently configured. expo lint attempts dependency installation. Lint setup is deferred and should not be treated as a passing validation step until explicitly configured.
