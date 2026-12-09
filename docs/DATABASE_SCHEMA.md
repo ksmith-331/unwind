@@ -258,9 +258,12 @@ They are not columns on `profiles`.
 - Ordinary clients must not write `id`, `is_anonymized`, `created_at`, or
   `updated_at`. Email, password, and security changes belong to Supabase Auth.
 - Profile creation should occur as part of trusted account setup.
-- When `is_anonymized` is true, or creator content has been abandoned, public
-  attribution displays a generic identity such as “Anonymous User” with a
-  generic avatar. Old usernames and avatars must not be presented publicly.
+- When `profiles.is_anonymized` is true, the user's public profile identity is
+  globally masked as “Anonymous User” with a generic avatar. Content abandonment
+  is separate and applies only to the specific Pattern or Tutorial whose
+  `author_abandoned_at` is populated. Its attribution must display “Anonymous
+  User” with a generic avatar; the creator's profile and other active content
+  retain their normal public identity unless the profile itself is anonymized.
   Retain internal identity and foreign-key relationships; do not erase creator
   references to anonymize display.
 - RLS controls row access, not column projection. Prefer a safe public-profile
@@ -473,8 +476,10 @@ author_abandoned_at
 When populated:
 
 - the former author may no longer edit the Pattern;
-- public attribution displays a generic identity such as “Anonymous User” and
-  a generic avatar;
+- attribution for this Pattern displays “Anonymous User” with a generic avatar.
+  Use this Pattern row's `author_abandoned_at` when presenting the creator from
+  the safe public-profile projection; do not anonymize the creator's profile or
+  other content;
 - the internal creator relationship remains intact for referential integrity
   and moderation;
 - the Pattern may remain publicly readable if it was already public and is not
@@ -667,8 +672,10 @@ author_abandoned_at
   nullable
 ```
 
-Has the same authorship-abandonment meaning as on Patterns, including generic
-public attribution and retained internal identity.
+Has the same item-specific authorship-abandonment meaning as on Patterns.
+When populated, attribution for this Tutorial displays “Anonymous User” with a
+generic avatar; this does not globally anonymize the creator's profile or other
+content.
 
 ```text
 archived_at
@@ -720,8 +727,9 @@ through ordinary user-facing content flows.
 - Active creators may edit their Tutorials.
 - Non-owners cannot edit Tutorials.
 - Tutorial Remix is not currently supported.
-- Abandoned Tutorial authors display as a generic “Anonymous User” with a
-  generic avatar; their old username/avatar are not shown publicly.
+- A Tutorial with `author_abandoned_at` populated uses generic “Anonymous User”
+  attribution with a generic avatar for that Tutorial only; the creator's
+  profile and other active content are not globally anonymized.
 - Archived Tutorials retain dependent data.
 
 New user-created Tutorials begin as `DRAFT` and `PRIVATE`. Before first
@@ -1581,8 +1589,9 @@ When a user abandons a published Pattern or Tutorial:
 - the content row remains stored;
 - `author_abandoned_at` is populated;
 - the user loses editing rights;
-- public attribution displays a generic identity such as “Anonymous User” and
-  a generic avatar; old username/avatar are not shown;
+- attribution for the specific abandoned Pattern or Tutorial displays
+  “Anonymous User” with a generic avatar; old username/avatar are not shown for
+  that content;
 - remix, review, progress, and history references remain valid;
 - the content may remain public unless separately archived.
 
@@ -1848,10 +1857,13 @@ Supabase Auth. Private user relationships are not part of a public profile.
 
 RLS is row-level and does not provide column projection. Use a safe public
 profile projection/view or narrowly selected query; do not expose whole profile
-rows when private/internal columns are present. Anonymized profiles and
-abandoned creators display as “Anonymous User” with a generic avatar while
-retaining internal references. Profile creation and account anonymization
-belong to trusted account lifecycle operations.
+rows when private/internal columns are present. The safe public-profile view
+masks identity only when `profiles.is_anonymized` is true. For content with
+`author_abandoned_at` populated, application presentation must instead use that
+specific Pattern/Tutorial row to display “Anonymous User” with a generic avatar;
+this must not mask the creator's profile or other active content. Retain
+internal references. Profile creation and account anonymization belong to
+trusted account lifecycle operations.
 
 ## Reference catalogs
 

@@ -605,7 +605,7 @@ select extensions.is(
     from public.public_profiles
     where id = '00000000-0000-0000-0000-000000009002'
   ),
-  'Anonymous User',
+  'rls-test-b-original',
   'a user cannot modify another profile'
 );
 
@@ -844,11 +844,11 @@ select extensions.is(
     select count(*)::integer
     from public.public_profiles
     where id = '00000000-0000-0000-0000-000000009002'
-      and username = 'Anonymous User'
-      and avatar_path is null
+      and username = 'rls-test-b-original'
+      and avatar_path = 'profiles/b-private.png'
   ),
   1,
-  'abandoned creator identity is masked by the public-profile projection'
+  'content abandonment does not mask the creator profile projection'
 );
 
 select extensions.throws_ok(

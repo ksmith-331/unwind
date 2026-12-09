@@ -70,9 +70,11 @@ described in words to avoid prescribing a storage technology.
   avatar/profile image, plus Patterns and Tutorials that are independently
   eligible for community reads. Do not expose email, authentication/security
   data, Saved/In Progress content, Inventory, History, Stats, or other private
-  account data through a public profile. When the profile is anonymized or its
-  content is abandoned, public attribution is generic; internal identity and
-  foreign-key relationships remain.
+  account data through a public profile. `profiles.is_anonymized` globally
+  masks the profile identity. A Pattern or Tutorial with
+  `author_abandoned_at` populated uses generic attribution for that content
+  only; it does not anonymize the profile or the creator's other active content.
+  Internal identity and foreign-key relationships remain.
 - **AuthenticatedUser:** private authentication information. Keep
   authentication data separate from public profile data.
 

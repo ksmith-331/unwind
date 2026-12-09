@@ -108,6 +108,8 @@ relationships, removes the creator's editing rights, and displays generic
 eligible content may remain community-readable. Archival is a rare trusted
 moderation/platform action: it retains content and related state, History,
 Reviews, and Remixes but removes the content from ordinary user-facing flows.
+Abandonment anonymizes attribution for that Pattern or Tutorial only; it does
+not globally anonymize the creator's profile or other active content.
 Archived content cannot receive new Saves, Starts, Reviews, or Remixes.
 Existing references are not hard-deleted.
 
