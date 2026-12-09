@@ -48,6 +48,27 @@ The current UI milestone defers:
 Do not infer that a planned product action is functional before its
 implementation milestone.
 
+## Backend security boundary
+
+UnWind requires an authenticated account for application data. When Supabase
+integration begins, `anon` must receive no application-table access; community
+reads are for authenticated non-owners of eligible content. Do not connect
+application screens to database tables until RLS is enabled and tested.
+
+Use the authenticated user's identity for owner policies. Never trust a
+client-supplied moderator/admin flag, and never ship a service-role credential
+to the app. For the current backend phase, trusted catalog maintenance and
+moderation are manual database/Supabase administration; no moderator UI or
+client role is required.
+
+RLS restricts rows, not individual writable columns. Use restricted column
+grants and/or controlled database functions for profile fields, publication
+lifecycle, author abandonment, and moderator-only archival fields. Client
+writes to `user_patterns`, `user_tutorials`, and `history_items` must go through
+transactional functions that preserve current-state/History consistency.
+Stats writes likewise use controlled functions or trusted server logic.
+Storage objects require separate ownership policies.
+
 ## Temporary authentication UI development
 
 The current public authentication screens are visual/navigation-only. Keep
@@ -65,6 +86,10 @@ concurrent with font loading. This is not a replacement for future session
 loading: resolve the Supabase session under the same native splash hold, then
 revisit or remove the artificial minimum once real session loading exists.
 Do not add a separate React splash screen.
+
+The development Landing bypass is navigation-only and creates no authenticated
+identity. It must not be used to authorize backend access; all application
+table access requires a real authenticated session.
 
 ## Known development issue: Expo Router Web SSR
 

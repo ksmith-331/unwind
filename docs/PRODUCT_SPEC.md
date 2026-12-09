@@ -29,6 +29,10 @@ crafting community.
   is held: an authenticated user proceeds to Landing; an unauthenticated user
   proceeds to Welcome. Successful real sign-in or registration will proceed
   to Landing, with verification and new-user setup as required.
+- Backend access requires an authenticated UnWind account. The `anon` role
+  receives no application-table access. “Community” content is readable by
+  authenticated users who do not own it, subject to publication and archival
+  rules; it is not anonymous browsing.
 - Landing is outside the selectable main-tab group. It displays the shared
   bottom navigation with no active tab and is not normally revisited after
   entering the main application.
@@ -71,9 +75,13 @@ are omitted from the detail action bar while content is In Progress; they
 belong in the tracking environment's options. There is no separate
 Remove-from-In-Progress action-bar icon.
 
-**Delete** permanently deletes a user-owned Pattern or Tutorial. **Save** and
+**Delete** is a non-mutating placeholder in the current mock. Published or
+community content should not normally be physically deleted through the
+ordinary user workflow; prefer author abandonment or trusted moderation
+archival. A never-published Draft with no external references may eventually
+be eligible for deletion, but that exception is deferred. **Save** and
 **Remove from Saved** update the current in-memory mock state only; they are
-not persisted. Delete remains a non-mutating placeholder.
+not persisted.
 
 Remixing is available only for a public, published, non-archived Pattern not
 owned by the current user. A Remix is a new Pattern and does not edit or copy
@@ -85,11 +93,23 @@ Start and Continue navigate to the existing mock tracking/view workspaces.
 Restart and Complete update only in-memory mock progress; they do not write
 History or persist state.
 
-User-created Patterns and Tutorials share a publication lifecycle with Draft
-and Published states. Published owned content may show its publication status
-in detail. Publication status is separate from visibility, which may be Public
-or Private. Publishing, unpublishing, and visibility controls are not yet
-implemented.
+New user-created Patterns and Tutorials begin Draft and Private. Before first
+publication, the creator may edit normally. Publishing changes content to
+Published and Public. For the ordinary creator workflow, this is one-way:
+creators cannot return Published content to Draft or change publicly published
+content to Private. After publication, creators may maintain or abandon their
+content; trusted moderation may archive it when necessary. These controls are
+not yet implemented and must use a controlled backend operation rather than an
+arbitrary client update.
+
+Abandonment is distinct from archival. Abandonment retains the content and its
+relationships, removes the creator's editing rights, and displays generic
+“Anonymous User” attribution without the former username/avatar. Otherwise
+eligible content may remain community-readable. Archival is a rare trusted
+moderation/platform action: it retains content and related state, History,
+Reviews, and Remixes but removes the content from ordinary user-facing flows.
+Archived content cannot receive new Saves, Starts, Reviews, or Remixes.
+Existing references are not hard-deleted.
 
 ## Content detail overlays
 
@@ -113,6 +133,17 @@ pages, which may scroll. Reviews require a username, rating, and date; written
 text and an image are optional. The full Reviews view supports rating-only
 reviews without placeholder text.
 
+Only authenticated users access community content or Reviews. Reviews are
+visible only while their associated content is Published, Public, and
+non-archived; archived-content Reviews remain stored but are hidden even from
+their author. Authenticated users may create Reviews as themselves for eligible
+content, may create multiple Reviews for the same content, and may edit only
+their own rating and review text or delete their own Review. Identity, content
+references, and timestamps are not ordinary user-editable fields.
+Optional Review image editing remains planned, with persistence deferred.
+Trusted moderators may eventually delete any Review through administration;
+there is no client-side moderator role.
+
 Detail actions derive from Saved state, progress state, and ownership/content
 eligibility rather than only from the originating screen. Owned Patterns and
 Tutorials offer Edit and Delete outside In Progress; eligible non-owned
@@ -128,6 +159,13 @@ and Delete; these actions remain non-mutating placeholders until supported
 creation, editing, and persistence flows exist. Deleting an Inventory item
 must not be confused with removing a Pattern or Tutorial from Saved or
 changing its progress.
+
+Inventory Items, their Vendor associations, and media metadata are private to
+their owner. Authenticated users may read the shared Vendor catalog, but
+ordinary users cannot create, rename, or delete Vendor rows; trusted
+administrators maintain that catalog manually for now. Users may eventually
+request new Vendors. A generic Other Vendor may be available when needed; no
+Other record is seeded by this specification.
 
 ## Discover
 
@@ -170,6 +208,12 @@ changing its progress.
 - Tutorials can be viewed, started or continued, and added to or removed from
   Saved. User-owned tutorials can be edited; Tutorials do not support Remix.
 
+Authenticated users may read all Project Types and Project Subtypes. Ordinary
+users cannot create, edit, or delete these reference catalogs; trusted
+administrators maintain them manually for now. Users may eventually request
+new entries. Subtypes may eventually offer Other where appropriate, but Project
+Types do not use a generic Other type.
+
 ## Profile
 
 Profile Home includes the user's profile photo/avatar, username, email,
@@ -178,15 +222,27 @@ separate My Account destination; account management belongs under Settings.
 Profile Home, Inventory, Patterns, Tutorials, Stats, and History use the woven
 textile background; Settings remains intentionally plain and light.
 
+Email is account-owner information supplied by Supabase Auth, not a public
+profile field. Other authenticated users may see only public identity and
+attribution information (username and approved avatar/profile image) plus
+content that is itself publicly eligible. They must not receive the user's
+email, Saved/In Progress content, Inventory, History, Stats, or account/security
+data through the public profile surface. Profile owners may edit only approved
+user-facing profile fields; authentication/security changes belong to
+Supabase Auth.
+
 The Profile Library contains exactly **Inventory**, **Patterns**, and
 **Tutorials**. Tutorials are an intentional production addition even though
 the original Figma Profile Library omitted that tab.
 
 - Inventory contains user-created organizational records for materials.
 - Patterns and Tutorials contain content created by the current user.
-- Stats displays the user's dynamic progress statistics.
+- Inventory, Stats, and History are private to the authenticated owner. Stats
+  displays dynamic statistics; derived totals come from source records, while
+  streak writes use controlled backend logic rather than direct client updates.
 - History is an occurrence log of patterns and tutorials the user has worked
-  on.
+  on. Users can read only their own History; writes must preserve current
+  progress and History atomically through backend functions.
 - Settings is one grouped surface with **Account** (Profile, Security, Log
   Out), **Notifications** (Project & tutorial reminders, Community activity,
   App updates), **Appearance & Accessibility** (system Reduce Motion and a
@@ -233,7 +289,12 @@ an In Progress item from 0% abandons its current occurrence and creates a new
 In Progress occurrence; removing it from In Progress abandons the current
 occurrence and returns current progress to Not Started without changing Saved;
 restarting Completed content creates another History occurrence. History
-mutation is not implemented in the current mock.
+mutation is not implemented in the current mock. Once persistence is connected,
+clients must not directly write `user_patterns`, `user_tutorials`, or
+`history_items`; the later transactional functions must preserve current
+progress and History consistently. Archived content cannot receive new Saves,
+Starts, Reviews, or Remixes, while retained History remains available to
+aggregate Stats but hidden from ordinary History views.
 
 ## Search
 

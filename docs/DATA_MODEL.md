@@ -20,13 +20,29 @@ described in words to avoid prescribing a storage technology.
   can access the content. They are separate concepts and may be combined, for
   example a draft/Private item or a published/Public or published/Private
   item. Publication and visibility do not describe a user's current or
-  historical completion.
+  historical completion. New user-created Patterns and Tutorials begin Draft
+  and Private. First publication changes both to Published and Public and is
+  one-way for ordinary creators. Creators may maintain or abandon published
+  content; trusted moderation may archive it. Abandonment retains content and
+  references while making public attribution generic. Archival retains the
+  row and dependent history but removes the content from ordinary user-facing
+  flows.
 - **ProjectType:** `projectType`, `projectTypeName`.
 - **ProjectSubType:** `projectSubType`, its parent project type, and subtype
   name.
 - **Review:** `reviewID`, author/user ID, required rating (1–5), optional
   review text, review date, and optional review image/media when represented;
   associated with a Pattern or Tutorial.
+- Authenticated users may read all Project Types and Subtypes. Ordinary users
+  do not maintain these trusted reference catalogs; administrators do so
+  manually for now. Subtypes may eventually include Other where appropriate;
+  Project Types do not use a generic Other. Requests for new entries are
+  deferred.
+- Authenticated users may read Reviews only while their associated content is
+  eligible for ordinary viewing. Authors may create Reviews as themselves,
+  edit only rating/review text, and delete their own Reviews. Multiple Reviews
+  per author/content are allowed. Archived-content Reviews remain stored but
+  hidden, including from their authors.
 
 ## User relationships to content
 
@@ -50,36 +66,58 @@ described in words to avoid prescribing a storage technology.
 
 ## Users
 
-- **PublicUser:** `userID`, associated authenticated identity, public
-  username, avatar path, created/updated dates, and relationships to
-  UserPatterns, UserTutorials, InventoryItems, UserStats, and UserHistory.
+- **PublicUser:** authenticated identity with public username and approved
+  avatar/profile image, plus Patterns and Tutorials that are independently
+  eligible for community reads. Do not expose email, authentication/security
+  data, Saved/In Progress content, Inventory, History, Stats, or other private
+  account data through a public profile. When the profile is anonymized or its
+  content is abandoned, public attribution is generic; internal identity and
+  foreign-key relationships remain.
 - **AuthenticatedUser:** private authentication information. Keep
   authentication data separate from public profile data.
+
+UnWind requires an authenticated account to access application data. Community
+content is readable by authenticated non-owners, not by anonymous users.
+Profile owners may read their own application profile and ordinarily edit only
+approved public identity fields. Email/password/security changes belong to
+Supabase Auth.
 
 ## Inventory
 
 - **InventoryItem:** `inventoryItemID`, name, creator/owner, notes, brand,
   color, type, size, SKU, quantity, unit, and associated vendors.
-- **Vendor:** `vendorID`, `vendorName`.
+- **Vendor:** `vendorID`, `vendorName`. Authenticated users may read the shared
+  Vendor catalog and associate Vendors with their own Inventory Items.
+  Ordinary users cannot maintain Vendor rows; trusted administrators do so
+  manually for now. Vendor requests are deferred.
+
+Inventory Items, their Vendor associations, and media metadata are private to
+their owner. Storage object access requires corresponding Storage policies.
 
 ## Statistics
 
-- **UserStats:** `userStatsID`, `dailyStreak`, `longestStreak`,
-  `projectsCompleted`, `projectsCreated`, `reviewsCreated`,
-  `tutorialsCreated`, `tutorialsCompleted`, `projectTypesMade`, and
-  `materialsLogged`.
+- **UserStats:** one row per profile, keyed by the user's ID, storing
+  `dailyStreak`, `longestStreak`, and `lastActivityDate`. The user may read
+  only their own row; direct client writes are not allowed. Streak changes use
+  controlled functions or trusted server logic.
 
-Both `tutorialsCreated` and `tutorialsCompleted` are required and represent
-different statistics.
+Projects completed, Patterns created, Tutorials created/completed, Reviews
+created, Project Types made, and materials logged are derived from source
+records rather than persisted UserStats counters. Archived History occurrences
+remain included in aggregate completion totals. The calendar-day/time-zone
+rule for streaks remains unresolved.
 
 ## History occurrences
 
-- **UserHistory:** `userHistoryID` and an ordered collection of HistoryItems.
-- **HistoryItem:** `historyItemID`, `itemID`, `itemType` (`Pattern` or
-  `Tutorial`), `isComplete`, and `occurredOn`.
+- A user's History is an ordered collection of HistoryItems; there is no
+  separate parent `UserHistory` record in the database.
+- **HistoryItem:** one occurrence of working on a Pattern or Tutorial, with
+  its own ID, user identity, content reference, status, and start/end/completion
+  dates.
 
 `historyItemID` is the unique identity of one occurrence.
-`itemID` identifies the referenced UserPattern or UserTutorial relationship.
+The HistoryItem references the underlying Pattern or Tutorial, while current
+progress is stored separately in UserPattern or UserTutorial.
 Multiple HistoryItems may reference the same underlying content. A completed
 historical occurrence remains completed if the current content is restarted;
 it must not be overwritten by current UserPattern/UserTutorial state.
@@ -92,6 +130,12 @@ creates a new In Progress occurrence; removing content from In Progress
 abandons the occurrence and returns current progress to Not Started; restarting
 Completed content creates a new occurrence. These transitions do not change
 Saved. History persistence is not implemented in the current mock.
+
+Authenticated users may read only their own UserPattern, UserTutorial, and
+History rows. Ordinary clients do not directly mutate these rows; transactional
+backend functions preserve current-state and History consistency. Archived
+content references remain stored but are excluded from ordinary content and
+History views.
 
 ## Presentation data
 

@@ -18,6 +18,34 @@ does not override finalized production requirements.
 synchronized Markdown documents are the implementation reference, with
 `DATABASE_SCHEMA.md` authoritative for database terminology and persistence.
 
+## Backend security guardrails
+
+- UnWind requires authentication for application data. `anon` receives no
+  application-table access; community content is readable only by authenticated
+  non-owners when eligible under `DATABASE_SCHEMA.md`.
+- Public profile data is limited to username and approved avatar/profile image,
+  plus independently eligible authored content. Never expose email, private
+  user relationships, or account/security data through a public profile.
+- New Patterns/Tutorials begin Draft/Private. Publication is one-way to
+  Published/Public for ordinary creators. Abandonment anonymizes attribution
+  while retaining references; archival is trusted moderation, retained-but-
+  hidden content.
+- Project Types, Subtypes, and Vendors are authenticated-readable reference
+  catalogs maintained by trusted administrators, not ordinary users.
+- `user_patterns`, `user_tutorials`, and `history_items` are owner-readable but
+  must not receive direct client write access. Their mutations use later
+  transactional functions. Stats are owner-readable and function/trusted-
+  server-write only.
+- Reviews are visible only with eligible associated content. Authors create
+  as themselves, edit rating/text only, and delete their own; moderator
+  deletion is trusted administration.
+- Inventory data and related media metadata are owner-only. Storage needs
+  separate ownership policies.
+- RLS does not restrict individual columns. Use restricted column grants or
+  controlled functions for lifecycle, identity, and moderation-only fields.
+- Do not invent a client moderator role or trust client-supplied privilege
+  flags. Consult `DATABASE_SCHEMA.md` before implementing any RLS policy.
+
 ## Current application context
 
 - React Native, Expo, Expo Router, TypeScript; production typography is

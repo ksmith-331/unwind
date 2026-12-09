@@ -77,6 +77,11 @@ profiles.id = auth.users.id
 The application must never expose or copy authentication secrets into the
 `public` schema.
 
+An account is required to access UnWind. The `anon` role receives no access to
+application tables. “Public” or “community-readable” content means content
+readable by authenticated UnWind users who do not own it; it does not mean
+anonymous access.
+
 ### Storage
 
 Supabase Storage stores uploaded images and other media.
@@ -138,7 +143,8 @@ Publication status and visibility are independent:
 - A draft should only be available to its creator.
 - A published private item remains creator-controlled and non-discoverable.
 - A published public item may appear in community discovery when it is not
-  archived or abandoned.
+  archived. Author abandonment anonymizes public attribution but does not by
+  itself make otherwise eligible content unreadable.
 
 ### `history_status`
 
@@ -239,12 +245,30 @@ They are not columns on `profiles`.
 
 ### Security
 
-- Publicly readable profile fields should be limited to fields intended for
-  display, such as username and avatar.
-- A user may update only their own profile.
-- Profile creation should occur as part of account setup.
-- Account deletion must not cascade-delete published authored content, reviews,
-  history, remixes, or attribution relationships.
+- Only authenticated users may access application profile data. Other
+  authenticated users may see only public identity/attribution information:
+  username, avatar/profile image, and Patterns or Tutorials that are themselves
+  eligible for community reads.
+- The public profile surface must not expose email, authentication information,
+  Saved content, In Progress content, Inventory, History, Stats, or other
+  account/security information. Email, password, and authentication security
+  data belong to Supabase Auth, not `profiles`.
+- A user may read their own profile data required by the application and may
+  ordinarily edit only `username` and `avatar_path`.
+- Ordinary clients must not write `id`, `is_anonymized`, `created_at`, or
+  `updated_at`. Email, password, and security changes belong to Supabase Auth.
+- Profile creation should occur as part of trusted account setup.
+- When `is_anonymized` is true, or creator content has been abandoned, public
+  attribution displays a generic identity such as “Anonymous User” with a
+  generic avatar. Old usernames and avatars must not be presented publicly.
+  Retain internal identity and foreign-key relationships; do not erase creator
+  references to anonymize display.
+- RLS controls row access, not column projection. Prefer a safe public-profile
+  projection/view or narrowly selected application query over exposing the
+  whole row if private columns are added. No projection is defined by this
+  schema.
+- Account deletion/anonymization must not cascade-delete published authored
+  content, Reviews, History, Remixes, or attribution relationships.
 
 ---
 
@@ -279,8 +303,14 @@ created_at
 
 ### Security
 
-Initially, project types should be maintained by trusted application
-administration rather than ordinary users.
+Authenticated users may read all Project Types. Ordinary users may not insert,
+update, or delete them. Maintenance is trusted administrator/moderator work;
+for the current phase it may be performed manually through database/Supabase
+administration. No moderator UI or client moderator role is required.
+
+Users may eventually request new Project Types; request/moderation workflow is
+deferred. Project Types must not use a generic `Other` type because a type may
+determine compatible tracking/editing functionality.
 
 ---
 
@@ -328,6 +358,17 @@ A Pattern or Tutorial's subtype, when present, must belong to its selected
 Project Type. This relationship may be validated through application logic or a
 database trigger because a simple foreign key does not compare the parent type
 on the content row.
+
+### Security
+
+Authenticated users may read all Project Subtypes. Ordinary users may not
+insert, update, or delete them. Maintenance is trusted administrator/moderator
+work and may be performed manually through database/Supabase administration;
+no moderator UI is required.
+
+Users may eventually request new Project Subtypes; request/moderation workflow
+is deferred. Subtypes should eventually include a generic `Other` option where
+appropriate. Do not seed that option as part of schema planning.
 
 ---
 
@@ -432,11 +473,17 @@ author_abandoned_at
 When populated:
 
 - the former author may no longer edit the Pattern;
-- the public interface displays the author as Anonymous;
+- public attribution displays a generic identity such as “Anonymous User” and
+  a generic avatar;
 - the internal creator relationship remains intact for referential integrity
   and moderation;
 - the Pattern may remain publicly readable if it was already public and is not
   archived.
+
+Abandonment is distinct from archival. Retain the Pattern and all Reviews,
+Remix relationships, Saved/current-state rows, History, and Stats references.
+Abandonment must be performed by a controlled database function or trusted
+operation; ordinary clients must not directly write `author_abandoned_at`.
 
 ```text
 archived_at
@@ -495,13 +542,16 @@ visibility = PUBLIC
 archived_at is null
 ```
 
-Drafts are available only to their creator.
+These reads are available only to authenticated users; `anon` has no
+application-table access. Drafts are available only to their creator.
 
 Private Patterns are available only to their creator unless a future sharing
 model is added.
 
-Archived Patterns remain in the database but are excluded from normal public
-queries.
+Creators may read their own Draft, Private, and Published Patterns while they
+are not archived. Other authenticated users may read only eligible community
+Patterns. Archived Patterns remain stored but cannot be opened through ordinary
+user-facing content flows.
 
 ### Ownership behavior
 
@@ -512,6 +562,23 @@ queries.
 - A new Remix should default to `DRAFT` and `PRIVATE`.
 - Remixing does not copy Reviews, Saved state, progress state, or History.
 - Authorship abandonment does not transfer ownership to another user.
+
+### Publication lifecycle
+
+New user-created Patterns begin as `DRAFT` and `PRIVATE`. Before first
+publication, the creator may edit the Pattern normally. Publishing changes it
+to `PUBLISHED` and `PUBLIC`.
+
+For the ordinary creator workflow, publication is one-way: do not allow
+`PUBLISHED` to return to `DRAFT`, or `PUBLIC` to return to `PRIVATE` after
+public publication. This avoids making other users' Saved, In Progress,
+Review, History, or Remix relationships unexpectedly inaccessible.
+
+After publication, creators may continue maintaining the public Pattern or
+abandon it. Trusted moderation may archive it when necessary. Do not add a
+“was once public” column for this rule. Publication/lifecycle transitions
+should use a controlled database function or equivalent trusted operation so
+arbitrary client updates cannot bypass the one-way rule.
 
 ---
 
@@ -600,7 +667,8 @@ author_abandoned_at
   nullable
 ```
 
-Has the same authorship-abandonment meaning as on Patterns.
+Has the same authorship-abandonment meaning as on Patterns, including generic
+public attribution and retained internal identity.
 
 ```text
 archived_at
@@ -641,13 +709,27 @@ visibility = PUBLIC
 archived_at is null
 ```
 
+These reads are available only to authenticated users; `anon` has no
+application-table access. Creators may read their own Draft, Private, and
+Published Tutorials while they are not archived. Other authenticated users may
+read only eligible community Tutorials. Archived Tutorials cannot be opened
+through ordinary user-facing content flows.
+
 ### Ownership behavior
 
 - Active creators may edit their Tutorials.
 - Non-owners cannot edit Tutorials.
 - Tutorial Remix is not currently supported.
-- Abandoned Tutorial authors display as Anonymous.
+- Abandoned Tutorial authors display as a generic “Anonymous User” with a
+  generic avatar; their old username/avatar are not shown publicly.
 - Archived Tutorials retain dependent data.
+
+New user-created Tutorials begin as `DRAFT` and `PRIVATE`. Before first
+publication, the creator may edit normally. Publishing changes the Tutorial to
+`PUBLISHED` and `PUBLIC`; ordinary creators may not reverse either transition.
+After publication, creators may maintain or abandon the Tutorial, and trusted
+moderation may archive it. Enforce lifecycle transitions through a controlled
+function or equivalent trusted operation.
 
 ---
 
@@ -777,7 +859,11 @@ Starting, restarting, completing, or removing from In Progress must not modify
 
 ### Security
 
-Users may read and modify only their own `user_patterns` rows.
+Authenticated users may read only their own `user_patterns` rows. Ordinary
+clients must not directly insert, update, or delete these rows. The later
+transactional database functions must perform Start, Restart, Remove from In
+Progress, Complete, Save, and Remove from Saved while preserving current-state
+and History consistency atomically.
 
 ---
 
@@ -868,7 +954,11 @@ Apply the same current-state checks and Saved-state independence rules used for
 
 ### Security
 
-Users may read and modify only their own `user_tutorials` rows.
+Authenticated users may read only their own `user_tutorials` rows. Ordinary
+clients must not directly insert, update, or delete these rows. The later
+transactional database functions must perform Start, Restart, Remove from In
+Progress, Complete, Save, and Remove from Saved while preserving current-state
+and History consistency atomically.
 
 ---
 
@@ -1033,10 +1123,12 @@ The History UI should filter joined content where `archived_at is not null`.
 
 ### Security
 
-Users may read only their own History.
+Authenticated users may read only their own History. Ordinary clients must not
+directly insert, update, or delete `history_items`.
 
-History lifecycle changes should preferably occur through transactional
-database functions rather than unrelated client-side writes.
+History lifecycle changes must occur through the later transactional database
+functions rather than unrelated client-side writes. Those functions must
+preserve current-state and History consistency atomically.
 
 ---
 
@@ -1130,11 +1222,22 @@ Archived content and its Reviews are excluded from ordinary public views.
 
 ### Security
 
-- Users may create Reviews under their own identity.
-- Users may update or remove only their own Reviews.
-- Public Review reads require the associated content to be public, published,
-  and non-archived.
-- Moderation access is separate from ordinary user access.
+- Only authenticated users may read Reviews, and only while the associated
+  Pattern or Tutorial is currently available for ordinary viewing:
+  `PUBLISHED`, `PUBLIC`, and not archived. If content is archived, ordinary
+  users—including the Review author—must not see its Reviews. Retain Review
+  rows internally.
+- Authenticated users may create Reviews only as themselves and only for
+  eligible `PUBLISHED`, `PUBLIC`, non-archived content. Multiple Reviews by
+  the same user for the same content remain allowed.
+- Review authors may update their own `rating` and `review_text`, and may
+  delete their own Reviews. Ordinary clients must not directly change Review
+  identity, author, content references, or timestamps. The existing
+  `updated_at` trigger records edits; no separate modified timestamp is
+  required.
+- Trusted moderators may delete any Review. This is a future trusted/admin
+  operation; do not implement a client-side moderator role. Review reporting
+  and moderation workflow are deferred.
 
 ---
 
@@ -1235,7 +1338,7 @@ updated_at
 
 ### Security
 
-Inventory Items are private to their owner.
+Inventory Items are private to their authenticated owner; `anon` has no access.
 
 Users may create, read, update, and delete only their own Inventory Items.
 
@@ -1270,6 +1373,18 @@ created_at
 
 Vendor URL and product-specific purchase URLs are deferred until Restock
 behavior is designed.
+
+### Security
+
+Authenticated users may read all Vendors to associate them with their own
+Inventory Items. Ordinary users may not insert, update, or delete Vendor rows.
+Trusted administrators/moderators maintain the shared catalog; for now,
+maintenance may be performed manually through database/Supabase
+administration, with no moderator UI.
+
+Users may eventually request new Vendors; request/moderation workflow is
+deferred. A generic `Other` Vendor may be available when a required Vendor is
+not yet listed. Do not seed it as part of schema planning.
 
 ---
 
@@ -1310,7 +1425,8 @@ primary key(inventory_item_id, vendor_id)
 
 ### Security
 
-Users may manage vendor associations only for Inventory Items they own.
+Authenticated users may manage vendor associations only through Inventory
+Items they own. `anon` has no access.
 
 ---
 
@@ -1368,9 +1484,10 @@ unique(inventory_item_id, storage_path)
 
 ### Security
 
-Users may manage media only for Inventory Items they own.
+Authenticated users may manage media metadata only through Inventory Items
+they own. `anon` has no access.
 
-Storage policies must use the same ownership boundary.
+Storage itself requires separate policies using the same ownership boundary.
 
 ---
 
@@ -1446,10 +1563,12 @@ occurrences whose source content was later archived.
 
 ### Security
 
-Users may read their own Stats.
+Authenticated users may read only their own Stats. `anon` has no access.
 
-Streak mutations should occur through controlled database functions or trusted
-server-side logic rather than arbitrary client updates.
+Ordinary clients may not insert, update, or delete Stats. Streak mutations
+should occur through controlled database functions or trusted server-side
+logic rather than arbitrary client updates. The calendar-day/time-zone policy
+remains unresolved and must be defined before streak updates are implemented.
 
 ---
 
@@ -1462,12 +1581,16 @@ When a user abandons a published Pattern or Tutorial:
 - the content row remains stored;
 - `author_abandoned_at` is populated;
 - the user loses editing rights;
-- public attribution displays Anonymous;
+- public attribution displays a generic identity such as “Anonymous User” and
+  a generic avatar; old username/avatar are not shown;
 - remix, review, progress, and history references remain valid;
 - the content may remain public unless separately archived.
 
-This operation should be irreversible through the ordinary client unless a
-future moderation workflow says otherwise.
+Retain the creator foreign-key relationship internally. Abandonment is not
+archival and does not by itself remove otherwise eligible content from
+community reads. This operation must use a controlled database function or
+trusted operation; ordinary clients must not directly write
+`author_abandoned_at`. It should be irreversible through the ordinary client.
 
 ## Content archival
 
@@ -1475,13 +1598,23 @@ When moderation archives content:
 
 - `archived_at` is populated;
 - `archive_reason` may be populated;
-- the content is removed from Discover and ordinary public views;
-- new Saves, Starts, Reviews, and Remixes should be blocked;
-- existing state and references remain stored;
+- the content is removed from Discover and cannot be opened through ordinary
+  user-facing content flows;
+- new Saves, Starts, Reviews, and Remixes are blocked;
+- existing Saved/current-state rows, History occurrences, Reviews, and Remix
+  relationships remain stored;
 - History occurrences remain available for statistics;
-- archived content does not appear in the ordinary History screen.
+- archived content does not appear in the ordinary History screen;
+- an existing Remix remains valid if its source is archived; the UI may show
+  the source as unavailable without exposing archived content.
 
-Archival is preferred over physical deletion.
+Only trusted administrator/moderator operations may set `archived_at` or
+`archive_reason`. Ordinary clients cannot archive or unarchive content. These
+fields require restricted column grants and/or controlled trusted operations;
+RLS alone does not restrict writes to selected columns.
+
+Archival is retained-but-hidden/inaccessible, not physical deletion. Do not
+delete Reviews, History, state, or Remixes when content is archived.
 
 ## Account deletion
 
@@ -1502,12 +1635,31 @@ The first Supabase implementation should use restrictive foreign keys for
 published authored content so accidental user deletion cannot cascade through
 community data.
 
+Profile anonymization and account deletion are trusted lifecycle operations.
+Ordinary users cannot directly delete profiles or write `is_anonymized`.
+
+## Physical deletion
+
+Published/community content should not normally be physically deleted through
+the ordinary user workflow. Prefer author abandonment or trusted moderator
+archival. A never-published Draft with no external references may eventually
+be eligible for physical deletion, but that exception is deferred until a
+content-management slice validates it. Do not implement hard-delete functions
+as part of RLS.
+
 ---
 
 # Progress transactions
 
 Progress mutations affect both current state and History and should therefore be
 atomic.
+
+Ordinary clients must not directly mutate `user_patterns`, `user_tutorials`,
+or `history_items`. Authenticated users may read only their own rows. The
+functions below must validate caller ownership, keep the current-state row and
+History consistent in one transaction, and reject archived content for new
+Saves, Starts, Reviews, and Remixes. Removing an existing Saved relationship
+may still be allowed for cleanup without making archived content accessible.
 
 Recommended database operations:
 
@@ -1649,11 +1801,14 @@ Full-text search indexes are deferred until the initial read paths are working.
 
 # Row-level security summary
 
-Enable Row Level Security on every application table exposed through Supabase.
+Enable Row Level Security on every application table exposed through
+Supabase. UnWind requires an authenticated account to access the application:
+the `anon` role receives no application-table access. Community/public reads
+mean reads by authenticated users who do not own the content.
 
-## Publicly readable content
+## Content reads and creator access
 
-Anonymous or authenticated reads may access only content that is:
+Authenticated users may read Patterns and Tutorials that are:
 
 ```text
 publication_status = PUBLISHED
@@ -1661,9 +1816,11 @@ visibility = PUBLIC
 archived_at is null
 ```
 
-## Creator-owned content
-
-Creators may read their own Draft, Private, and Published content.
+Creators may additionally read their own Draft, Private, and Published content
+while it is not archived. Other authenticated users may read only eligible
+community content. Abandoned content may remain community-readable when
+otherwise eligible, but public attribution must be generic. Archived content
+is retained but unavailable through ordinary content flows.
 
 Creators may update their content only while:
 
@@ -1672,6 +1829,37 @@ created_by = auth.uid()
 author_abandoned_at is null
 archived_at is null
 ```
+
+Ordinary creator updates must not write moderation-only `archived_at` or
+`archive_reason`, or `author_abandoned_at`. Use restricted column grants and/or
+controlled functions. New user-created content begins Draft/Private.
+Publication changes it to Published/Public and is one-way for ordinary
+creators; implement lifecycle changes through a controlled function or
+equivalent trusted operation.
+
+## Profiles
+
+Only authenticated users may access profile information. Other authenticated
+users may see only public identity/attribution information: username,
+avatar/profile image, and content that independently satisfies its public-read
+policy. Profile owners may read their own application profile and ordinarily
+update only username and avatar path. Email/password/security data remain in
+Supabase Auth. Private user relationships are not part of a public profile.
+
+RLS is row-level and does not provide column projection. Use a safe public
+profile projection/view or narrowly selected query; do not expose whole profile
+rows when private/internal columns are present. Anonymized profiles and
+abandoned creators display as “Anonymous User” with a generic avatar while
+retaining internal references. Profile creation and account anonymization
+belong to trusted account lifecycle operations.
+
+## Reference catalogs
+
+Authenticated users may read all Project Types, Project Subtypes, and Vendors.
+Ordinary users may not insert, update, or delete these shared catalogs. Trusted
+administrator/moderator maintenance is manual through database/Supabase
+administration for the current phase; no client moderator role or UI is
+required. Request workflows are deferred.
 
 ## Private user data
 
@@ -1687,24 +1875,53 @@ inventory_item_media
 user_stats
 ```
 
+Authenticated users may read only their own rows. Inventory Items, their
+Vendor associations, and media metadata may be created, updated, or deleted
+only through Inventory Items they own. Storage requires separate policies.
+
+## Progress, History, and Stats
+
+Ordinary clients may not directly insert, update, or delete `user_patterns`,
+`user_tutorials`, or `history_items`. Authenticated users may read only their
+own rows. Start, Restart, Remove from In Progress, Complete, Save, and Remove
+from Saved must use later transactional functions that preserve current-state
+and History consistency atomically and reject new activity on archived
+content.
+
+Authenticated users may read only their own Stats. They have no direct Stats
+write access; streak changes use controlled functions or trusted server logic.
+Derived totals come from source records.
+
 ## Reviews
 
-Authenticated users may insert Reviews where:
+Only authenticated users may read Reviews, and only while their associated
+content is currently eligible for ordinary viewing. This includes Review
+authors; archived-content Reviews remain stored but hidden from ordinary
+users.
 
-```text
-user_id = auth.uid()
-```
-
-Users may update or remove only Reviews they created.
-
-Multiple Reviews from the same user for the same content are permitted.
+Authenticated users may create Reviews as themselves for eligible
+`PUBLISHED`, `PUBLIC`, non-archived content. Authors may update their own
+rating/review text and delete their own Reviews. Ordinary clients may not
+change Review identity, author, content references, or timestamps. Multiple
+Reviews per user/content remain allowed. Trusted moderators may delete any
+Review through future trusted/admin operations.
 
 ## Moderation
 
-Moderator access should not be modeled by trusting client-supplied booleans.
+Ordinary application clients have no moderator mutation permissions. Do not
+trust client-supplied `isModerator` or similar booleans. Moderator/admin data
+maintenance is manual through trusted database/Supabase administration in the
+current phase. No moderator UI or role implementation is required yet.
 
-The exact moderation role design is deferred, but archival operations must be
-restricted to trusted moderation or server-side code.
+Only trusted administrator/moderator operations may archive/unarchive content,
+write `archived_at`/`archive_reason`, or perform moderator Review deletion.
+Abandonment also requires a controlled database function or trusted operation.
+Future reports, request queues, dashboard, and moderator-role implementation
+are deferred.
+
+RLS controls row access, not field-level writes. Restricted column grants
+and/or controlled database functions are required for moderation-only,
+identity, and lifecycle fields.
 
 ---
 
