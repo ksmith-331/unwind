@@ -69,6 +69,15 @@ transactional functions that preserve current-state/History consistency.
 Stats writes likewise use controlled functions or trusted server logic.
 Storage objects require separate ownership policies.
 
+## Local Supabase seed workflow
+
+`supabase/config.jsonc` enables the deterministic local fixtures in
+`supabase/seed.sql`. Use `supabase db reset` to recreate the local database and
+load them. To verify the empty-database migration tests independently, run
+`supabase db reset --no-seed` followed by `supabase test db`; then use a normal
+`supabase db reset` to restore the seeded development database. The seed uses
+synthetic local Auth identities without passwords or Storage objects.
+
 ## Temporary authentication UI development
 
 The current public authentication screens are visual/navigation-only. Keep
