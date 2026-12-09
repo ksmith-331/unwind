@@ -69,14 +69,34 @@ transactional functions that preserve current-state/History consistency.
 Stats writes likewise use controlled functions or trusted server logic.
 Storage objects require separate ownership policies.
 
+## Supabase database types
+
+The generated public-schema types live in `src/types/database.types.ts` and
+should be committed. Do not edit this generated file manually. After database
+migrations change the schema, validate the local schema and regenerate the
+types:
+
+```powershell
+.\node_modules\.bin\supabase.cmd db reset --no-seed
+.\node_modules\.bin\supabase.cmd test db
+.\node_modules\.bin\supabase.cmd db lint --schema public
+cmd /c ".\node_modules\.bin\supabase.cmd gen types typescript --schema public > src\types\database.types.ts"
+npx tsc --noEmit
+```
+
+The CLI generates from the local database by default; do not generate these
+types from a hosted project.
+
 ## Local Supabase seed workflow
 
 `supabase/config.jsonc` enables the deterministic local fixtures in
-`supabase/seed.sql`. Use `supabase db reset` to recreate the local database and
-load them. To verify the empty-database migration tests independently, run
-`supabase db reset --no-seed` followed by `supabase test db`; then use a normal
-`supabase db reset` to restore the seeded development database. The seed uses
-synthetic local Auth identities without passwords or Storage objects.
+`supabase/seed.sql`. Use `.\node_modules\.bin\supabase.cmd db reset` to recreate
+the local database and load them. To verify the empty-database migration tests
+independently, run `.\node_modules\.bin\supabase.cmd db reset --no-seed`
+followed by `.\node_modules\.bin\supabase.cmd test db`; then use a normal
+`.\node_modules\.bin\supabase.cmd db reset` to restore the seeded development
+database. The seed uses synthetic local Auth identities without passwords or
+Storage objects.
 
 ## Temporary authentication UI development
 
