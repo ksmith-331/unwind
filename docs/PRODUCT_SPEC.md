@@ -67,6 +67,9 @@ Progress actions are **Start** when Not Started; **Continue**, **Restart**, and
 In Progress offers three choices: restart from 0% and remain In Progress,
 remove from In Progress and return to Not Started, or cancel. Restarting
 Completed content moves it back to In Progress.
+The UI does not offer Restart when content is Not Started; Start is the
+separate transition for that state, and the database Restart operation rejects
+Not Started content.
 
 Owned Patterns and Tutorials offer **Edit** and **Delete** when not In
 Progress. An eligible, non-owned Pattern offers **Remix**, not Edit. A

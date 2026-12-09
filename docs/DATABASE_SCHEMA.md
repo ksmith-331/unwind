@@ -868,10 +868,10 @@ Starting, restarting, completing, or removing from In Progress must not modify
 ### Security
 
 Authenticated users may read only their own `user_patterns` rows. Ordinary
-clients must not directly insert, update, or delete these rows. The later
-transactional database functions must perform Start, Restart, Remove from In
-Progress, Complete, Save, and Remove from Saved while preserving current-state
-and History consistency atomically.
+clients must not directly insert, update, or delete these rows. The authenticated
+transactional functions perform Start, Restart, Remove from In Progress,
+Complete, Save, and Remove from Saved while preserving current-state and History
+consistency atomically.
 
 ---
 
@@ -963,10 +963,10 @@ Apply the same current-state checks and Saved-state independence rules used for
 ### Security
 
 Authenticated users may read only their own `user_tutorials` rows. Ordinary
-clients must not directly insert, update, or delete these rows. The later
-transactional database functions must perform Start, Restart, Remove from In
-Progress, Complete, Save, and Remove from Saved while preserving current-state
-and History consistency atomically.
+clients must not directly insert, update, or delete these rows. The authenticated
+transactional functions perform Start, Restart, Remove from In Progress,
+Complete, Save, and Remove from Saved while preserving current-state and History
+consistency atomically.
 
 ---
 
@@ -1134,9 +1134,9 @@ The History UI should filter joined content where `archived_at is not null`.
 Authenticated users may read only their own History. Ordinary clients must not
 directly insert, update, or delete `history_items`.
 
-History lifecycle changes must occur through the later transactional database
-functions rather than unrelated client-side writes. Those functions must
-preserve current-state and History consistency atomically.
+History lifecycle changes occur through the authenticated transactional RPCs
+rather than unrelated client-side writes. The RPCs preserve current-state and
+History consistency atomically.
 
 ---
 
@@ -1665,12 +1665,12 @@ atomic.
 
 Ordinary clients must not directly mutate `user_patterns`, `user_tutorials`,
 or `history_items`. Authenticated users may read only their own rows. The
-functions below must validate caller ownership, keep the current-state row and
-History consistent in one transaction, and reject archived content for new
-Saves, Starts, Reviews, and Remixes. Removing an existing Saved relationship
-may still be allowed for cleanup without making archived content accessible.
+authenticated RPCs validate the caller through `auth.uid()`, keep current
+state and History consistent in one transaction, and require an eligible,
+non-archived target for every operation. Cleanup of Saved relationships for
+archived or otherwise inaccessible content is deferred.
 
-Recommended database operations:
+Implemented database operations:
 
 ```text
 start_pattern
@@ -1681,7 +1681,9 @@ save_pattern
 remove_pattern_from_saved
 ```
 
-Equivalent Tutorial operations should exist.
+The equivalent Tutorial RPCs are `start_tutorial`, `restart_tutorial`,
+`remove_tutorial_from_progress`, `complete_tutorial`, `save_tutorial`, and
+`remove_tutorial_from_saved`.
 
 Each operation should update all affected rows within one database transaction.
 
@@ -1696,6 +1698,12 @@ Starting Not Started content:
 - clears `completed_at`;
 - creates a new `IN_PROGRESS` History occurrence;
 - leaves Saved state unchanged.
+
+## Restart when Not Started
+
+`restart_pattern` and `restart_tutorial` reject `NOT_STARTED` content. Restart
+is defined only for current `IN_PROGRESS` or `COMPLETED` state; use Start for
+Not Started content.
 
 ## Restart while In Progress
 
@@ -1742,6 +1750,9 @@ Saving sets `saved_at` when it is null.
 Removing from Saved sets `saved_at` to null.
 
 Neither operation changes progress or History.
+Repeated Save and removal calls are safe. Save preserves an existing non-null
+`saved_at`; removing from Saved with no current-state row is a no-op and does
+not create one.
 
 ---
 
@@ -1896,9 +1907,9 @@ only through Inventory Items they own. Storage requires separate policies.
 Ordinary clients may not directly insert, update, or delete `user_patterns`,
 `user_tutorials`, or `history_items`. Authenticated users may read only their
 own rows. Start, Restart, Remove from In Progress, Complete, Save, and Remove
-from Saved must use later transactional functions that preserve current-state
-and History consistency atomically and reject new activity on archived
-content.
+from Saved use the authenticated transactional RPCs. They preserve
+current-state and History consistency atomically and require eligible,
+non-archived content.
 
 Authenticated users may read only their own Stats. They have no direct Stats
 write access; streak changes use controlled functions or trusted server logic.
