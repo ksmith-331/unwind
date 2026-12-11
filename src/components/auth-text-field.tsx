@@ -11,9 +11,13 @@ type AuthTextFieldProps = {
   keyboardType?: TextInputProps['keyboardType'];
   autoCapitalize?: TextInputProps['autoCapitalize'];
   autoComplete?: TextInputProps['autoComplete'];
+  autoCorrect?: TextInputProps['autoCorrect'];
   textContentType?: TextInputProps['textContentType'];
   secureTextEntry?: boolean;
   error?: string;
+  editable?: TextInputProps['editable'];
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  returnKeyType?: TextInputProps['returnKeyType'];
 };
 
 export function AuthTextField({
@@ -24,9 +28,13 @@ export function AuthTextField({
   keyboardType,
   autoCapitalize = 'none',
   autoComplete,
+  autoCorrect,
   textContentType,
   secureTextEntry = false,
   error,
+  editable,
+  onSubmitEditing,
+  returnKeyType,
 }: AuthTextFieldProps) {
   return (
     <View style={styles.container}>
@@ -38,10 +46,14 @@ export function AuthTextField({
         accessibilityHint={error}
         autoCapitalize={autoCapitalize}
         autoComplete={autoComplete}
+        autoCorrect={autoCorrect}
+        editable={editable}
         keyboardType={keyboardType}
         onChangeText={onChangeText}
+        onSubmitEditing={onSubmitEditing}
         placeholder={placeholder}
         placeholderTextColor="#66777C"
+        returnKeyType={returnKeyType}
         secureTextEntry={secureTextEntry}
         style={[styles.input, error && styles.inputError]}
         textContentType={textContentType}

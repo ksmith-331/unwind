@@ -18,9 +18,12 @@ crafting community.
   Supabase Auth session are resolved. A real session proceeds to Landing;
   otherwise the app proceeds to Welcome. Session restoration does not query an
   application profile.
-- Welcome links to Sign In and Register. These forms accept local text input,
-  but account services are not connected and submissions do not authenticate,
-  register, or navigate to success/verification/setup screens.
+- Welcome links to Sign In and Register. Sign In validates the entered email
+  and password locally, then authenticates through Supabase Auth in UnWind-Dev.
+  AuthProvider observes the resulting real session and route protection takes
+  the user to Landing; the screen does not create a session or manually
+  navigate on success. Registration remains a UI-only form and does not create
+  an account. Sign In does not load or create an application profile.
 - A single `__DEV__`-only shortcut on Sign In may enter the mock app through an
   in-memory route bypass. It creates no Supabase user, Session, or User, is not
   persisted, and does not authorize application data.
@@ -28,8 +31,9 @@ crafting community.
   recovery is implemented. Verify Email and New User Setup remain available
   placeholders. These transitional routes remain available regardless of
   current session state until verification and onboarding behavior is defined.
-- Successful real sign-in or registration will proceed to Landing, with
-  verification and new-user setup behavior defined in a later milestone.
+- Real email/password Sign In proceeds to Landing after Auth state updates.
+  Registration, profile setup, email verification, password recovery, and
+  sign-out behavior remain future milestones.
 - Backend access requires an authenticated UnWind account. The `anon` role
   receives no application-table access. “Community” content is readable by
   authenticated users who do not own it, subject to publication and archival

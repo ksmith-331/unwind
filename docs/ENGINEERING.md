@@ -43,7 +43,8 @@ The current UI milestone defers:
 - application data integration and live persistence
 - Real completion synchronization
 - Functional filtering where it is not yet implemented
-- Real authentication actions and profile setup
+- Registration, sign-out, password recovery, email verification, profile setup,
+  and application data loading
 
 Do not infer that a planned product action is functional before its
 implementation milestone.
@@ -97,15 +98,15 @@ On native platforms it has one AppState listener to run token refresh only
 while the app is active. To check the local setup, run `npx tsc --noEmit`;
 configuration errors name the missing/invalid variable without printing its
 value when the client module is imported. In this client-only slice the app
-does not import the client at startup, so the existing mock app remains
-independent of backend configuration. A non-mutating `GET /auth/v1/health`
-request with the publishable key can validate endpoint reachability; do not
-query application tables as `anon` has no table access. Authenticated network
-validation is deferred until the later authentication milestone.
+imports the client through AuthProvider at startup, so valid UnWind-Dev
+configuration is required even when using the mock-app development bypass. A
+non-mutating `GET /auth/v1/health` request with the publishable key can validate
+endpoint reachability; do not query application tables as `anon` has no table
+access. Credential validation requires a development Auth account created
+through the normal UnWind-Dev Auth administration flow; never use production
+credentials.
 
-This client foundation does not add an Auth provider, connect authentication
-screens, change session routing or Splash behavior, or remove the existing
-`__DEV__` Landing bypass. Those changes belong to Phase 2C and later.
+AuthProvider and route protection are implemented as described below.
 
 ## Supabase database types
 
@@ -147,9 +148,16 @@ Storage objects.
 `src/providers/auth-provider.tsx` is the single source of Supabase Auth session
 state. It restores the persisted session with `getSession()`, subscribes to
 Auth state changes, and exposes the real `Session`/`User`, initialization
-status, and a safe initialization error. It does not query or create an
-application profile; an Auth identity is not proof that profile setup is
-complete.
+status, safe initialization errors, and a real `signIn(email, password)`
+operation. The Sign In screen trims and lowercases email, validates required
+fields and a basic email format, then calls the provider. The provider calls
+`supabase.auth.signInWithPassword`; Auth state changes—not a screen-created
+session or manual redirect—drive the transition to Landing. Supabase manages
+session persistence through the configured storage adapter; credentials are
+never persisted by the app. Safe error categories are shown in the form while
+status/code/name diagnostics remain available in memory. The provider does not
+query or create an application profile; an Auth identity is not proof that
+profile setup is complete.
 
 The root `Stack.Protected` guards the `(app)` group and the separately
 presented Pattern, Tutorial, Inventory, creator, and workspace routes. The root
@@ -168,10 +176,12 @@ authorizes application data. Application data access must require a real
 authenticated Supabase session. The bypass clears on app restart and will be
 removed in a later authentication milestone.
 
-Welcome, Sign In, Register, Forgot Password, Verify Email, and New User Setup
-remain UI-only. Real sign-in, registration, sign-out, recovery, email
-verification, and profile creation are deferred to Phase 2D and later. Auth
-screens must not own or simulate session state.
+Welcome, Register, Forgot Password, Verify Email, and New User Setup remain
+placeholders or UI-only flows. Real email/password Sign In is implemented;
+registration, sign-out, password recovery, email-verification behavior,
+profile creation, and application data loading remain deferred. Auth screens
+must not own or simulate session state. The DEV bypass is temporary and must
+remain separate from real authentication and database authorization.
 
 Expo Go and development builds do not fully reproduce the native splash screen;
 verify its presentation on a release build as well.

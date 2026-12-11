@@ -1,4 +1,10 @@
-import type { Session, User } from '@supabase/supabase-js';
+import {
+  isAuthApiError,
+  isAuthError,
+  isAuthRetryableFetchError,
+  type Session,
+  type User,
+} from '@supabase/supabase-js';
 import {
   createContext,
   useCallback,
@@ -14,6 +20,24 @@ import { supabase } from '@/lib/supabase';
 const sessionRestoreError =
   'Unable to restore the saved authentication session. Please try again.';
 
+export type SignInFailureCategory =
+  | 'invalid-credentials'
+  | 'network'
+  | 'unexpected';
+
+export type SignInFailure = {
+  category: SignInFailureCategory;
+  diagnostics: {
+    name: string;
+    status: number | null;
+    code: string | null;
+  };
+};
+
+export type SignInResult =
+  | { success: true }
+  | { success: false; failure: SignInFailure };
+
 type AuthContextValue = {
   session: Session | null;
   user: User | null;
@@ -22,6 +46,7 @@ type AuthContextValue = {
   initializationError: string | null;
   isDevelopmentBypass: boolean;
   enterDevelopmentBypass: () => void;
+  signIn: (email: string, password: string) => Promise<SignInResult>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -107,6 +132,33 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<SignInResult> => {
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (!error) {
+          return { success: true };
+        }
+
+        const failure = classifySignInFailure(error);
+        reportSignInFailure(failure);
+        return { success: false, failure };
+      } catch (error) {
+        const failure = classifySignInFailure(error);
+        reportSignInFailure(failure);
+        return {
+          success: false,
+          failure,
+        };
+      }
+    },
+    [],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -116,6 +168,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       initializationError,
       isDevelopmentBypass,
       enterDevelopmentBypass,
+      signIn,
     }),
     [
       enterDevelopmentBypass,
@@ -123,6 +176,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isDevelopmentBypass,
       isInitializing,
       session,
+      signIn,
     ],
   );
 
@@ -136,4 +190,39 @@ export function useAuth() {
   }
 
   return context;
+}
+
+function classifySignInFailure(error: unknown): SignInFailure {
+  const name = error instanceof Error ? error.name : 'UnknownError';
+  let status: number | null = null;
+  let code: string | null = null;
+
+  if (isAuthError(error)) {
+    status = error.status ?? null;
+    code = typeof error.code === 'string' ? error.code : null;
+  }
+
+  let category: SignInFailureCategory = 'unexpected';
+  if (
+    isAuthRetryableFetchError(error) ||
+    (status !== null && status >= 500)
+  ) {
+    category = 'network';
+  } else if (isAuthApiError(error) && code === 'invalid_credentials') {
+    category = 'invalid-credentials';
+  }
+
+  return {
+    category,
+    diagnostics: { name, status, code },
+  };
+}
+
+function reportSignInFailure(failure: SignInFailure) {
+  if (__DEV__) {
+    console.warn('Supabase Sign In failed', {
+      category: failure.category,
+      ...failure.diagnostics,
+    });
+  }
 }

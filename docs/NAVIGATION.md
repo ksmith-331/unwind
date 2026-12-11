@@ -12,8 +12,9 @@ This document is authoritative for route hierarchy and navigation behavior.
   `/forgot-password`; Register offers a link back to Sign In. Back from
   Sign In or Register returns to Welcome, and Forgot Password returns to
   Sign In. Android Back follows the same public route stack.
-- Sign In and Register submissions are not connected to account services.
-  Verify Email and New User Setup remain unconnected placeholders. These two
+- Sign In calls Supabase Auth through AuthProvider; its Auth state transition
+  resolves to Landing without a screen-level redirect. Register remains
+  unconnected. Verify Email and New User Setup remain placeholders. These two
   transitional routes remain available regardless of session state; no
   verification or onboarding state is inferred.
 - Normal public auth routes are protected from authenticated users, who resolve

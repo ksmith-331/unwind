@@ -4,7 +4,7 @@ Purpose: The purpose of UnWind is to allow users of multiple experiences and bac
 
 The app is built with React Native, Expo, TypeScript, and Expo Router.
 
-> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration and route protection are in place, but database-backed app data, real authentication actions, profile creation, and full Pattern/Tutorial tracking and editing are not implemented.
+> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration, route protection, and email/password Sign In are in place. Database-backed app data, registration, profile creation, sign-out, and full Pattern/Tutorial tracking and editing are not implemented.
 
 ---
 
@@ -78,8 +78,7 @@ Expo will display a QR code for the running project.
 
 ## Entering the Authenticated App During Development
 
-Sign In does not create a real session yet. Use the following path to enter
-UnWind for mock testing:
+For mock testing, use the development bypass:
 
 ```text
 Welcome
@@ -91,6 +90,10 @@ Welcome
 The DEV button enables a separate in-memory route bypass. It does not create an
 account, Supabase session, or user, and does not authorize database access or
 persist across app restarts.
+
+Real email/password Sign In uses the configured UnWind-Dev Supabase project and
+requires an account created through its normal Auth administration flow. Do
+not use production credentials.
 
 ---
 
@@ -159,8 +162,8 @@ been applied to a subset of visible patterns, tutorials, and inventory items.
 The following systems are not yet fully implemented:
 
 - Supabase database integration
-- real Sign In and registration
-- creating or changing authentication sessions from the UI
+- registration and sign-out
+- password recovery and email verification
 - profile creation or lookup
 - backend data synchronization
 - persisted Save/Remove from Saved changes
