@@ -56,10 +56,13 @@ reads are for authenticated non-owners of eligible content. Do not connect
 application screens to database tables until RLS is enabled and tested.
 
 Use the authenticated user's identity for owner policies. Never trust a
-client-supplied moderator/admin flag, and never ship a service-role credential
-to the app. For the current backend phase, trusted catalog maintenance and
-moderation are manual database/Supabase administration; no moderator UI or
-client role is required.
+client-supplied moderator/admin flag. The Supabase `service_role` bypasses RLS,
+is server-only, and must never be embedded in Expo configuration or application
+code. Its access to current application tables and trusted RPCs is explicitly
+managed by migrations; do not rely on Supabase default privileges. Trusted
+moderation, archival, account lifecycle, and Stats operations belong behind
+trusted server/database administration; no moderator UI or client role is
+required.
 
 RLS restricts rows, not individual writable columns. Use restricted column
 grants and/or controlled database functions for profile fields, publication
@@ -86,6 +89,12 @@ npx tsc --noEmit
 
 The CLI generates from the local database by default; do not generate these
 types from a hosted project.
+
+The hosted type generator may conservatively emit `public_profiles.id` as
+`string | null`, while the local generator emits `string`; the underlying
+`profiles.id` primary key remains non-null. Application consumers of the view
+must still narrow/check `id` before use. Do not edit generated types or change
+the view solely to coerce this generated nullability.
 
 ## Local Supabase seed workflow
 
