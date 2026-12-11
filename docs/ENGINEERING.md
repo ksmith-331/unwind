@@ -40,10 +40,10 @@ from accessibility and interaction.
 
 The current UI milestone defers:
 
-- Supabase integration and live persistence
+- application data integration and live persistence
 - Real completion synchronization
 - Functional filtering where it is not yet implemented
-- Real authentication integration
+- Real authentication actions and profile setup
 
 Do not infer that a planned product action is functional before its
 implementation milestone.
@@ -142,27 +142,39 @@ followed by `.\node_modules\.bin\supabase.cmd test db`; then use a normal
 database. The seed uses synthetic local Auth identities without passwords or
 Storage objects.
 
-## Temporary authentication UI development
+## Authentication and route protection
 
-The current public authentication screens are visual/navigation-only. Keep
-exactly one development shortcut, gated by `__DEV__`, on Sign In. It may
-navigate to the existing Landing route but must never create a user, session,
-token, or persisted authenticated flag. Remove the shortcut when real
-authentication routing is added.
+`src/providers/auth-provider.tsx` is the single source of Supabase Auth session
+state. It restores the persisted session with `getSession()`, subscribes to
+Auth state changes, and exposes the real `Session`/`User`, initialization
+status, and a safe initialization error. It does not query or create an
+application profile; an Auth identity is not proof that profile setup is
+complete.
 
-Future Supabase integration belongs at a centralized root/session boundary.
-Resolve loading, authenticated, or unauthenticated state there before routing
-into the authenticated or public route group; do not make individual forms
-simulate or own session state. The native splash currently has a small
-850-millisecond minimum presentation duration for development/UI completeness,
-concurrent with font loading. This is not a replacement for future session
-loading: resolve the Supabase session under the same native splash hold, then
-revisit or remove the artificial minimum once real session loading exists.
-Do not add a separate React splash screen.
+The root `Stack.Protected` guards the `(app)` group and the separately
+presented Pattern, Tutorial, Inventory, creator, and workspace routes. The root
+index sends a real session to Landing and a signed-out user to Welcome.
+`/verify-email` and `/new-user-setup` remain temporarily available regardless
+of session state; no verification or onboarding state is inferred. The native
+Splash remains visible until both fonts and initial session restoration resolve.
+On restoration failure, expose a safe error to the provider and continue as
+unauthenticated rather than holding Splash indefinitely. Do not add a timeout
+or a separate React splash screen.
 
-The development Landing bypass is navigation-only and creates no authenticated
-identity. It must not be used to authorize backend access; all application
-table access requires a real authenticated session.
+Keep exactly one Sign In development shortcut, gated by `__DEV__`. It sets the
+provider's in-memory `isDevelopmentBypass` solely to allow mock app routes. It
+does not create or persist a Supabase `Session` or `User`, and it never
+authorizes application data. Application data access must require a real
+authenticated Supabase session. The bypass clears on app restart and will be
+removed in a later authentication milestone.
+
+Welcome, Sign In, Register, Forgot Password, Verify Email, and New User Setup
+remain UI-only. Real sign-in, registration, sign-out, recovery, email
+verification, and profile creation are deferred to Phase 2D and later. Auth
+screens must not own or simulate session state.
+
+Expo Go and development builds do not fully reproduce the native splash screen;
+verify its presentation on a release build as well.
 
 ## Known development issue: Expo Router Web SSR
 

@@ -76,14 +76,22 @@ synchronized Markdown documents are the implementation reference, with
   are in tracking options, not the crowded detail action bar.
 - Pattern remix metadata may identify one direct `remixedFromPatternId`;
   there is no ancestry-chain traversal or real Remix copying in the mock.
-- Use typed mock data that preserves conceptual relationships. Backend
-  integration and live persistence are deferred; see `ENGINEERING.md`.
+- Use typed mock data that preserves conceptual relationships. Application-
+  data integration and live persistence remain deferred; Auth session and
+  route protection are implemented without auth actions or profile queries.
+  See `ENGINEERING.md`.
 - Pattern, Tutorial, and Inventory details use transparent modal overlays over
   the exact originating screen; see `PRODUCT_SPEC.md`, `NAVIGATION.md`, and
   `DESIGN_SYSTEM.md`.
-- Auth UI/navigation is implemented without real authentication; the Sign In
-  screen contains the sole `__DEV__` Landing bypass until Supabase Auth
-  integration.
+- `src/providers/auth-provider.tsx` restores and observes Supabase Auth session
+  state; the root Splash waits for fonts and initial session resolution.
+  Root route protection covers `(app)` plus direct detail, creator, and
+  workspace routes. Verify Email and New User Setup are temporary public
+  exceptions.
+- Sign In retains one `__DEV__`-only in-memory route bypass. It is separate
+  from the real Supabase Session/User and never authorizes application data.
+  Sign In/Register/Sign Out, profile creation, and other Auth actions remain
+  deferred to Phase 2D and later.
 
 Expo Router routes live under `src/app`. Do not create a second root app
 directory. Consult the authority documents above before implementation.

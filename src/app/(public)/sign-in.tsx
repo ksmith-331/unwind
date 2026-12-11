@@ -6,6 +6,7 @@ import { AppButton } from '@/components/app-button';
 import { AuthTextLink } from '@/components/auth-text-link';
 import { AuthFormLayout, authFormStyles } from '@/components/auth-form-layout';
 import { AuthTextField } from '@/components/auth-text-field';
+import { useAuth } from '@/providers/auth-provider';
 
 export default function SignInRoute() {
   const [email, setEmail] = useState('');
@@ -61,6 +62,8 @@ export default function SignInRoute() {
 }
 
 function DevelopmentNavigationAction() {
+  const { enterDevelopmentBypass } = useAuth();
+
   if (!__DEV__) {
     return null;
   }
@@ -69,7 +72,10 @@ function DevelopmentNavigationAction() {
     <View style={authFormStyles.devSection}>
       <AppButton
         label="DEV: Continue to authenticated app"
-        onPress={() => router.replace('/landing')}
+        onPress={() => {
+          enterDevelopmentBypass();
+          router.replace('/landing');
+        }}
         style={authFormStyles.devButton}
         textColor="textOnDark"
         textVariant="caption"

@@ -5,22 +5,26 @@ This document is authoritative for route hierarchy and navigation behavior.
 ## Public flow
 
 - The native splash is shown while the application loads. In the current
-  pre-authentication milestone, `/` routes to `/welcome` without creating or
-  inferring authentication state.
+  session-routing milestone, it remains visible until fonts and the persisted
+  Supabase Auth session are resolved. `/` routes a real session to `/landing`
+  and a signed-out user to `/welcome`.
 - Welcome navigates to `/sign-in` or `/register`. Sign In navigates to
   `/forgot-password`; Register offers a link back to Sign In. Back from
   Sign In or Register returns to Welcome, and Forgot Password returns to
   Sign In. Android Back follows the same public route stack.
 - Sign In and Register submissions are not connected to account services.
-  Verify Email and New User Setup remain unconnected placeholders.
-- A development-only shortcut on Sign In may replace the route with `/landing`.
-  This is navigation-only and is not a valid production authentication path.
+  Verify Email and New User Setup remain unconnected placeholders. These two
+  transitional routes remain available regardless of session state; no
+  verification or onboarding state is inferred.
+- Normal public auth routes are protected from authenticated users, who resolve
+  to Landing. Authenticated application routes are protected from signed-out
+  users, whose direct route attempts resolve through `/` to Welcome.
+- A development-only shortcut on Sign In enters the mock app through an
+  in-memory route bypass. It creates no Supabase session or user, is not
+  persisted, and does not authorize database access.
 - The root app shell keeps one woven texture mounted beneath public auth,
   Landing, and authenticated routes; intentionally plain screens cover it
   with their own light surface.
-- In the future, a root/session boundary resolves loading, authenticated, or
-  unauthenticated status before allowing navigation into `(app)` or `(public)`.
-  Real authenticated users enter Landing; unauthenticated users enter Welcome.
 
 ## Authenticated entry and main tabs
 
@@ -110,3 +114,7 @@ navigation bar. These presentations are exceptions:
 Pattern and Tutorial detail routes are reusable across their originating
 screens; source location and current ownership/progress affect the available
 actions, not the identity of the route.
+
+The root route guard protects `(app)` and the direct modal, creator, and
+workspace routes as authenticated surfaces. Their placement outside `(app)` is
+for navigation presentation, not public access.

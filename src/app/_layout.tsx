@@ -9,38 +9,45 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { manropeFontFamilies } from '@/components/app-text';
 import { WovenBackground } from '@/components/woven-background';
-
-const minimumNativeSplashDurationMs = 850;
-const nativeSplashStartedAt = Date.now();
+import { AuthProvider, useAuth } from '@/providers/auth-provider';
+import { isTransitionalPublicRoute } from '@/utils/auth-route-access';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const pathname = usePathname();
-  const previousScreenStatusStyle = useRef<'dark' | 'light'>('dark');
   const [fontsLoaded, fontError] = useFonts({
     [manropeFontFamilies.regular]: Manrope_400Regular,
     [manropeFontFamilies.semiBold]: Manrope_600SemiBold,
     [manropeFontFamilies.bold]: Manrope_700Bold,
   });
 
+  return (
+    <AuthProvider>
+      <RootLayoutContent fontError={fontError} fontsLoaded={fontsLoaded} />
+    </AuthProvider>
+  );
+}
+
+type RootLayoutContentProps = {
+  fontError: Error | null;
+  fontsLoaded: boolean;
+};
+
+function RootLayoutContent({
+  fontError,
+  fontsLoaded,
+}: RootLayoutContentProps) {
+  const pathname = usePathname();
+  const previousScreenStatusStyle = useRef<'dark' | 'light'>('dark');
+  const { isAuthenticated, isDevelopmentBypass, isInitializing } = useAuth();
+
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      const remainingDuration = Math.max(
-        0,
-        minimumNativeSplashDurationMs - (Date.now() - nativeSplashStartedAt),
-      );
-      const timeout = setTimeout(() => {
-        void SplashScreen.hideAsync();
-      }, remainingDuration);
-
-      return () => clearTimeout(timeout);
+    if ((fontsLoaded || fontError) && !isInitializing) {
+      void SplashScreen.hideAsync();
     }
+  }, [fontError, fontsLoaded, isInitializing]);
 
-    return undefined;
-  }, [fontsLoaded, fontError]);
-
-  if (!fontsLoaded && !fontError) {
+  if ((!fontsLoaded && !fontError) || isInitializing) {
     return null;
   }
 
@@ -65,6 +72,9 @@ export default function RootLayout() {
     previousScreenStatusStyle.current = statusBarStyle;
   }
 
+  const canAccessAuthenticatedRoutes =
+    isAuthenticated || isDevelopmentBypass;
+
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
@@ -77,37 +87,48 @@ export default function RootLayout() {
               headerShown: false,
             }}>
             <Stack.Screen name="index" />
-            <Stack.Screen name="(public)" />
-            <Stack.Screen name="(app)" />
-            <Stack.Screen
-              name="pattern/[patternId]"
-              options={{
-                animation: 'none',
-                contentStyle: { backgroundColor: 'transparent' },
-                gestureEnabled: false,
-                presentation: 'transparentModal',
-              }}
-            />
-            <Stack.Screen
-              name="tutorial/[tutorialId]"
-              options={{
-                animation: 'none',
-                contentStyle: { backgroundColor: 'transparent' },
-                gestureEnabled: false,
-                presentation: 'transparentModal',
-              }}
-            />
-            <Stack.Screen
-              name="inventory/[inventoryItemId]"
-              options={{
-                animation: 'none',
-                contentStyle: { backgroundColor: 'transparent' },
-                gestureEnabled: false,
-                presentation: 'transparentModal',
-              }}
-            />
-            <Stack.Screen name="creator/[userId]" />
-            <Stack.Screen name="workspace" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Protected
+              guard={
+                !canAccessAuthenticatedRoutes ||
+                isTransitionalPublicRoute(pathname)
+              }>
+              <Stack.Screen name="(public)" />
+            </Stack.Protected>
+            <Stack.Protected guard={canAccessAuthenticatedRoutes}>
+              <Stack.Screen name="(app)" />
+              <Stack.Screen
+                name="pattern/[patternId]"
+                options={{
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                  gestureEnabled: false,
+                  presentation: 'transparentModal',
+                }}
+              />
+              <Stack.Screen
+                name="tutorial/[tutorialId]"
+                options={{
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                  gestureEnabled: false,
+                  presentation: 'transparentModal',
+                }}
+              />
+              <Stack.Screen
+                name="inventory/[inventoryItemId]"
+                options={{
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                  gestureEnabled: false,
+                  presentation: 'transparentModal',
+                }}
+              />
+              <Stack.Screen name="creator/[userId]" />
+              <Stack.Screen
+                name="workspace"
+                options={{ presentation: 'fullScreenModal' }}
+              />
+            </Stack.Protected>
           </Stack>
         </ThemeProvider>
       </View>

@@ -14,21 +14,22 @@ crafting community.
 ## Authentication and Landing
 
 - The application always displays the native splash screen while loading.
-- In the current visual/navigation-only milestone, app startup proceeds from
-  Splash to Welcome. Welcome links to Sign In and Register. These forms accept
-  local text input, but account services are not connected and submissions do
-  not authenticate, register, or navigate to success/verification/setup
-  screens.
-- A single `__DEV__`-only, navigation-only shortcut on Sign In may replace the
-  route with Landing for development testing. It creates no user, session, or
-  authentication state and is not production navigation.
+- Startup keeps the native Splash visible until fonts and the persisted
+  Supabase Auth session are resolved. A real session proceeds to Landing;
+  otherwise the app proceeds to Welcome. Session restoration does not query an
+  application profile.
+- Welcome links to Sign In and Register. These forms accept local text input,
+  but account services are not connected and submissions do not authenticate,
+  register, or navigate to success/verification/setup screens.
+- A single `__DEV__`-only shortcut on Sign In may enter the mock app through an
+  in-memory route bypass. It creates no Supabase user, Session, or User, is not
+  persisted, and does not authorize application data.
 - Forgot Password remains an informational placeholder until password
   recovery is implemented. Verify Email and New User Setup remain available
-  routes but are deferred until real authentication is defined.
-- Future production behavior resolves a real session while the native Splash
-  is held: an authenticated user proceeds to Landing; an unauthenticated user
-  proceeds to Welcome. Successful real sign-in or registration will proceed
-  to Landing, with verification and new-user setup as required.
+  placeholders. These transitional routes remain available regardless of
+  current session state until verification and onboarding behavior is defined.
+- Successful real sign-in or registration will proceed to Landing, with
+  verification and new-user setup behavior defined in a later milestone.
 - Backend access requires an authenticated UnWind account. The `anon` role
   receives no application-table access. “Community” content is readable by
   authenticated users who do not own it, subject to publication and archival

@@ -4,7 +4,7 @@ Purpose: The purpose of UnWind is to allow users of multiple experiences and bac
 
 The app is built with React Native, Expo, TypeScript, and Expo Router.
 
-> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Database integration, real authentication, persistence, and full Pattern/Tutorial tracking and editing are not yet implemented.
+> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration and route protection are in place, but database-backed app data, real authentication actions, profile creation, and full Pattern/Tutorial tracking and editing are not implemented.
 
 ---
 
@@ -33,7 +33,19 @@ Expo Go is available for Android and iOS: https://expo.dev/go
 
 ## First-Time Setup
 
-From the repository root, install the project dependencies:
+From the repository root, create the ignored local environment file:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in
+`.env.local` using the **UnWind-Dev** Supabase Dashboard's **Connect** dialog
+or **Project Settings > API Keys**. Use only the publishable key; never put a
+`service_role` or other secret key in Expo configuration. `.env.local` is
+ignored by Git.
+
+Then install the project dependencies:
 
 ```bash
 npm install
@@ -66,7 +78,8 @@ Expo will display a QR code for the running project.
 
 ## Entering the Authenticated App During Development
 
-Real authentication is not connected yet. Use the following path to enter UnWind for testing:
+Sign In does not create a real session yet. Use the following path to enter
+UnWind for mock testing:
 
 ```text
 Welcome
@@ -75,7 +88,9 @@ Welcome
 → Landing
 ```
 
-The DEV button is only a navigation shortcut. It does not create an account, authenticate a user, save a session, or persist login state.
+The DEV button enables a separate in-memory route bypass. It does not create an
+account, Supabase session, or user, and does not authorize database access or
+persist across app restarts.
 
 ---
 
@@ -145,7 +160,8 @@ The following systems are not yet fully implemented:
 
 - Supabase database integration
 - real Sign In and registration
-- persisted authentication sessions
+- creating or changing authentication sessions from the UI
+- profile creation or lookup
 - backend data synchronization
 - persisted Save/Remove from Saved changes
 - persisted Complete/Remove/Delete actions
