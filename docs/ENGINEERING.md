@@ -72,6 +72,41 @@ transactional functions that preserve current-state/History consistency.
 Stats writes likewise use controlled functions or trusted server logic.
 Storage objects require separate ownership policies.
 
+## Supabase client foundation
+
+The shared typed client lives in `src/lib/supabase.ts` and uses
+`src/types/database.types.ts`. Its runtime dependencies are
+`@supabase/supabase-js`, `@react-native-async-storage/async-storage`, and
+`react-native-url-polyfill`. AsyncStorage is the React Native session adapter:
+it supports the full persisted session payload, unlike SecureStore's small
+platform payload limits. AsyncStorage is not encrypted at rest; do not treat it
+as secure storage for arbitrary secrets.
+
+The current hosted development backend is **UnWind-Dev**, not the separate
+production project. Copy `.env.example` to the ignored `.env.local` and set
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the
+UnWind-Dev Dashboard's **Connect** dialog or **Project Settings > API Keys**.
+Only the project URL and publishable client key belong in Expo. `EXPO_PUBLIC_`
+values are bundled into the client; a `service_role` key, Supabase CLI token,
+database password, JWT signing secret, or credential-bearing connection string
+must never be put in Expo configuration or source.
+
+The client validates those values during initialization and configures
+persistent sessions, automatic token refresh, and URL-session detection off.
+On native platforms it has one AppState listener to run token refresh only
+while the app is active. To check the local setup, run `npx tsc --noEmit`;
+configuration errors name the missing/invalid variable without printing its
+value when the client module is imported. In this client-only slice the app
+does not import the client at startup, so the existing mock app remains
+independent of backend configuration. A non-mutating `GET /auth/v1/health`
+request with the publishable key can validate endpoint reachability; do not
+query application tables as `anon` has no table access. Authenticated network
+validation is deferred until the later authentication milestone.
+
+This client foundation does not add an Auth provider, connect authentication
+screens, change session routing or Splash behavior, or remove the existing
+`__DEV__` Landing bypass. Those changes belong to Phase 2C and later.
+
 ## Supabase database types
 
 The generated public-schema types live in `src/types/database.types.ts` and
