@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import { useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppBackHeader } from '@/components/app-back-header';
 import { AppText } from '@/components/app-text';
 import { SettingsRow } from '@/components/settings-row';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 
 const DEVELOPMENT_APP_VERSION = '1.0.0';
@@ -39,6 +40,15 @@ function SettingsSection({
 
 export default function ProfileSettingsRoute() {
   const reducedMotionEnabled = useReducedMotion();
+  const {
+    clearDevelopmentBypass,
+    isDevelopmentBypass,
+    session,
+    signOut,
+  } = useAuth();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const isConfirmationOpen = useRef(false);
+  const isSignOutPending = useRef(false);
   const [notificationPreferences, setNotificationPreferences] =
     useState<NotificationPreferences>({
       projectTutorialReminders: true,
@@ -48,6 +58,69 @@ export default function ProfileSettingsRoute() {
 
   const updatePreference = (key: keyof NotificationPreferences, value: boolean) => {
     setNotificationPreferences((current) => ({ ...current, [key]: value }));
+  };
+
+  const performSignOut = async () => {
+    if (isSignOutPending.current) {
+      return;
+    }
+
+    isSignOutPending.current = true;
+    setIsSigningOut(true);
+    try {
+      if (session) {
+        const result = await signOut();
+        if (!result.success) {
+          Alert.alert('Unable to Log Out', 'Please try again.');
+        }
+        return;
+      }
+
+      if (__DEV__ && isDevelopmentBypass) {
+        clearDevelopmentBypass();
+        return;
+      }
+
+      Alert.alert('Unable to Log Out', 'Please try again.');
+    } finally {
+      isSignOutPending.current = false;
+      setIsSigningOut(false);
+    }
+  };
+
+  const requestSignOut = () => {
+    if (isConfirmationOpen.current || isSignOutPending.current) {
+      return;
+    }
+
+    isConfirmationOpen.current = true;
+    Alert.alert(
+      'Log Out?',
+      "You'll need to sign in again to access UnWind.",
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => {
+            isConfirmationOpen.current = false;
+          },
+        },
+        {
+          text: 'Log Out',
+          style: 'destructive',
+          onPress: () => {
+            isConfirmationOpen.current = false;
+            void performSignOut();
+          },
+        },
+      ],
+      {
+        cancelable: true,
+        onDismiss: () => {
+          isConfirmationOpen.current = false;
+        },
+      },
+    );
   };
 
   return (
@@ -69,7 +142,12 @@ export default function ProfileSettingsRoute() {
             showSeparator
             trailing={{ type: 'chevron' }}
           />
-          <SettingsRow label="Log Out" trailing={{ type: 'none' }} />
+          <SettingsRow
+            disabled={isSigningOut}
+            label="Log Out"
+            onPress={requestSignOut}
+            trailing={{ type: 'none' }}
+          />
         </SettingsSection>
 
         <SettingsSection title="Notifications">

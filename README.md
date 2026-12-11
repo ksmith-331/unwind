@@ -4,7 +4,7 @@ Purpose: The purpose of UnWind is to allow users of multiple experiences and bac
 
 The app is built with React Native, Expo, TypeScript, and Expo Router.
 
-> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration, route protection, and email/password Sign In are in place. Database-backed app data, registration, profile creation, sign-out, and full Pattern/Tutorial tracking and editing are not implemented.
+> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration, route protection, email/password Sign In, and Sign Out are in place. Database-backed app data, registration, profile creation, and full Pattern/Tutorial tracking and editing are not implemented.
 
 ---
 
@@ -162,7 +162,7 @@ been applied to a subset of visible patterns, tutorials, and inventory items.
 The following systems are not yet fully implemented:
 
 - Supabase database integration
-- registration and sign-out
+- registration
 - password recovery and email verification
 - profile creation or lookup
 - backend data synchronization

@@ -91,6 +91,12 @@ Tabs navigator remains mounted to preserve tab state. Settings' back control
 returns explicitly to `/profile` (Profile Home), not to a nested Profile
 destination.
 
+Settings -> Account -> Log Out uses a native confirmation alert. After a real
+Supabase Sign Out succeeds, the AuthProvider session change disables
+authenticated routes; the root index resolves to Welcome. When only the
+`__DEV__` bypass is active, Log Out clears that in-memory bypass without
+calling Supabase Sign Out.
+
 ## Detail and workspace exceptions
 
 Ordinary nested screens remain within their main tab and retain the main

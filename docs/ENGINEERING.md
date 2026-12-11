@@ -43,7 +43,7 @@ The current UI milestone defers:
 - application data integration and live persistence
 - Real completion synchronization
 - Functional filtering where it is not yet implemented
-- Registration, sign-out, password recovery, email verification, profile setup,
+- Registration, password recovery, email verification, profile setup,
   and application data loading
 
 Do not infer that a planned product action is functional before its
@@ -149,15 +149,19 @@ Storage objects.
 state. It restores the persisted session with `getSession()`, subscribes to
 Auth state changes, and exposes the real `Session`/`User`, initialization
 status, safe initialization errors, and a real `signIn(email, password)`
-operation. The Sign In screen trims and lowercases email, validates required
-fields and a basic email format, then calls the provider. The provider calls
-`supabase.auth.signInWithPassword`; Auth state changes—not a screen-created
-session or manual redirect—drive the transition to Landing. Supabase manages
-session persistence through the configured storage adapter; credentials are
-never persisted by the app. Safe error categories are shown in the form while
-status/code/name diagnostics remain available in memory. The provider does not
-query or create an application profile; an Auth identity is not proof that
-profile setup is complete.
+and a real `signOut()` operation. The Sign In screen trims and lowercases
+email, validates required fields and a basic email format, then calls the
+provider. The provider calls `supabase.auth.signInWithPassword`; Auth state
+changes—not a screen-created session or manual redirect—drive the transition
+to Landing. Settings -> Account -> Log Out calls `supabase.auth.signOut()`
+through the provider after confirmation. A successful Auth event clears the
+real session and Supabase removes its persisted session; route protection
+returns the user to Welcome. Errors leave provider session state untouched and
+are surfaced as safe retryable UI messages. Supabase manages session
+persistence through the configured storage adapter; credentials are never
+persisted by the app. Safe diagnostic fields do not include credentials or
+tokens. The provider does not query or create an application profile; an Auth
+identity is not proof that profile setup is complete.
 
 The root `Stack.Protected` guards the `(app)` group and the separately
 presented Pattern, Tutorial, Inventory, creator, and workspace routes. The root
@@ -174,14 +178,18 @@ provider's in-memory `isDevelopmentBypass` solely to allow mock app routes. It
 does not create or persist a Supabase `Session` or `User`, and it never
 authorizes application data. Application data access must require a real
 authenticated Supabase session. The bypass clears on app restart and will be
-removed in a later authentication milestone.
+removed in a later authentication milestone. If Settings is opened using only
+the DEV bypass, its Log Out action clears that in-memory flag without calling
+Supabase Auth. With a real Session, Log Out uses the provider's real
+`signOut()` action instead.
 
 Welcome, Register, Forgot Password, Verify Email, and New User Setup remain
 placeholders or UI-only flows. Real email/password Sign In is implemented;
-registration, sign-out, password recovery, email-verification behavior,
-profile creation, and application data loading remain deferred. Auth screens
-must not own or simulate session state. The DEV bypass is temporary and must
-remain separate from real authentication and database authorization.
+Sign Out is implemented; registration, password recovery,
+email-verification behavior, profile creation, and application data loading
+remain deferred. Auth screens must not own or simulate session state. The DEV
+bypass is temporary and must remain separate from real authentication and
+database authorization.
 
 Expo Go and development builds do not fully reproduce the native splash screen;
 verify its presentation on a release build as well.

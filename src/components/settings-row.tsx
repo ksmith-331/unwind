@@ -24,6 +24,7 @@ type SettingsRowProps = {
   trailing: SettingsTrailingAccessory;
   onPress?: () => void;
   destructive?: boolean;
+  disabled?: boolean;
   showSeparator?: boolean;
 };
 
@@ -34,6 +35,7 @@ export function SettingsRow({
   trailing,
   onPress,
   destructive = false,
+  disabled = false,
   showSeparator = false,
 }: SettingsRowProps) {
   const content = (
@@ -87,9 +89,15 @@ export function SettingsRow({
   if (onPress) {
     return (
       <Pressable
+        accessibilityState={{ disabled }}
         accessibilityRole="button"
+        disabled={disabled}
         onPress={onPress}
-        style={({ pressed }) => [rowStyle, pressed && styles.pressed]}>
+        style={({ pressed }) => [
+          rowStyle,
+          disabled && styles.disabled,
+          pressed && !disabled && styles.pressed,
+        ]}>
         {content}
       </Pressable>
     );
@@ -121,5 +129,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: theme.colors.mutedSurface,
+  },
+  disabled: {
+    opacity: 0.5,
   },
 });

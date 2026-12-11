@@ -91,8 +91,9 @@ synchronized Markdown documents are the implementation reference, with
 - Sign In retains one `__DEV__`-only in-memory route bypass. It is separate
   from the real Supabase Session/User and never authorizes application data.
   Real email/password Sign In now uses AuthProvider and Supabase Auth;
-  registration, sign-out, profile creation, and other Auth actions remain
-  deferred to later slices.
+  Settings -> Account -> Log Out uses AuthProvider to end the real session.
+  Log Out only clears the DEV bypass when no real Session exists. Registration,
+  profile creation, and other Auth actions remain deferred to later slices.
 
 Expo Router routes live under `src/app`. Do not create a second root app
 directory. Consult the authority documents above before implementation.

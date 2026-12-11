@@ -32,8 +32,12 @@ crafting community.
   placeholders. These transitional routes remain available regardless of
   current session state until verification and onboarding behavior is defined.
 - Real email/password Sign In proceeds to Landing after Auth state updates.
-  Registration, profile setup, email verification, password recovery, and
-  sign-out behavior remain future milestones.
+  Settings -> Account -> Log Out asks for confirmation, then signs out through
+  Supabase Auth. AuthProvider observes the cleared session and route protection
+  returns the user to Welcome. When only the DEV bypass is active, Log Out
+  clears that in-memory bypass without calling Supabase Auth. Registration,
+  profile setup, email verification, and password recovery remain future
+  milestones.
 - Backend access requires an authenticated UnWind account. The `anon` role
   receives no application-table access. “Community” content is readable by
   authenticated users who do not own it, subject to publication and archival
@@ -259,10 +263,11 @@ the original Figma Profile Library omitted that tab.
   Theme/System placeholder), **Privacy & Data** (Privacy settings, Cookie use,
   Delete account), and **About** (About UnWind, Terms of Service, Privacy
   Policy, Open-source licenses, and app version).
-- Notification controls currently demonstrate local-only UI state. Account
-  management, authentication actions, theme selection, privacy/data actions,
-  and legal/about destinations are future functionality; they do not mutate
-  accounts, persist preferences, or navigate to placeholder destinations.
+- Notification controls currently demonstrate local-only UI state. Log Out is
+  the implemented Account action and ends the Supabase session; Profile,
+  Security, theme selection, privacy/data actions, and legal/about destinations
+  remain future functionality and do not mutate accounts, persist preferences,
+  or navigate to placeholder destinations.
 - Delete account is a non-functional destructive-action placeholder and must
   eventually require confirmation before any deletion capability exists.
 

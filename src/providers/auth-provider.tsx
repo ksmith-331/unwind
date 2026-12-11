@@ -25,18 +25,28 @@ export type SignInFailureCategory =
   | 'network'
   | 'unexpected';
 
+export type AuthErrorDiagnostics = {
+  name: string;
+  status: number | null;
+  code: string | null;
+};
+
 export type SignInFailure = {
   category: SignInFailureCategory;
-  diagnostics: {
-    name: string;
-    status: number | null;
-    code: string | null;
-  };
+  diagnostics: AuthErrorDiagnostics;
 };
 
 export type SignInResult =
   | { success: true }
   | { success: false; failure: SignInFailure };
+
+export type SignOutResult =
+  | { success: true }
+  | {
+      success: false;
+      reason: 'no-session' | 'sign-out-failed';
+      diagnostics?: AuthErrorDiagnostics;
+    };
 
 type AuthContextValue = {
   session: Session | null;
@@ -46,7 +56,9 @@ type AuthContextValue = {
   initializationError: string | null;
   isDevelopmentBypass: boolean;
   enterDevelopmentBypass: () => void;
+  clearDevelopmentBypass: () => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
+  signOut: () => Promise<SignOutResult>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -132,6 +144,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const clearDevelopmentBypass = useCallback(() => {
+    if (__DEV__ && !session) {
+      setIsDevelopmentBypass(false);
+    }
+  }, [session]);
+
   const signIn = useCallback(
     async (email: string, password: string): Promise<SignInResult> => {
       try {
@@ -159,6 +177,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [],
   );
 
+  const signOut = useCallback(async (): Promise<SignOutResult> => {
+    if (!session) {
+      return { success: false, reason: 'no-session' };
+    }
+
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (!error) {
+        return { success: true };
+      }
+
+      const diagnostics = getAuthErrorDiagnostics(error);
+      reportSignOutFailure(diagnostics);
+      return {
+        success: false,
+        reason: 'sign-out-failed',
+        diagnostics,
+      };
+    } catch (error) {
+      const diagnostics = getAuthErrorDiagnostics(error);
+      reportSignOutFailure(diagnostics);
+      return {
+        success: false,
+        reason: 'sign-out-failed',
+        diagnostics,
+      };
+    }
+  }, [session]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -168,15 +215,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       initializationError,
       isDevelopmentBypass,
       enterDevelopmentBypass,
+      clearDevelopmentBypass,
       signIn,
+      signOut,
     }),
     [
+      clearDevelopmentBypass,
       enterDevelopmentBypass,
       initializationError,
       isDevelopmentBypass,
       isInitializing,
       session,
       signIn,
+      signOut,
     ],
   );
 
@@ -193,7 +244,25 @@ export function useAuth() {
 }
 
 function classifySignInFailure(error: unknown): SignInFailure {
-  const name = error instanceof Error ? error.name : 'UnknownError';
+  const diagnostics = getAuthErrorDiagnostics(error);
+
+  let category: SignInFailureCategory = 'unexpected';
+  if (
+    isAuthRetryableFetchError(error) ||
+    (diagnostics.status !== null && diagnostics.status >= 500)
+  ) {
+    category = 'network';
+  } else if (
+    isAuthApiError(error) &&
+    diagnostics.code === 'invalid_credentials'
+  ) {
+    category = 'invalid-credentials';
+  }
+
+  return { category, diagnostics };
+}
+
+function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {
   let status: number | null = null;
   let code: string | null = null;
 
@@ -202,19 +271,10 @@ function classifySignInFailure(error: unknown): SignInFailure {
     code = typeof error.code === 'string' ? error.code : null;
   }
 
-  let category: SignInFailureCategory = 'unexpected';
-  if (
-    isAuthRetryableFetchError(error) ||
-    (status !== null && status >= 500)
-  ) {
-    category = 'network';
-  } else if (isAuthApiError(error) && code === 'invalid_credentials') {
-    category = 'invalid-credentials';
-  }
-
   return {
-    category,
-    diagnostics: { name, status, code },
+    name: error instanceof Error ? error.name : 'UnknownError',
+    status,
+    code,
   };
 }
 
@@ -224,5 +284,11 @@ function reportSignInFailure(failure: SignInFailure) {
       category: failure.category,
       ...failure.diagnostics,
     });
+  }
+}
+
+function reportSignOutFailure(diagnostics: AuthErrorDiagnostics) {
+  if (__DEV__) {
+    console.warn('Supabase Sign Out failed', diagnostics);
   }
 }
