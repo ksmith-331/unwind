@@ -60,7 +60,12 @@ export function AuthTextField({
         value={value}
       />
       {error ? (
-        <AppText color="primaryAction" style={styles.error} variant="caption">
+        <AppText
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          color="primaryAction"
+          style={styles.error}
+          variant="caption">
           {error}
         </AppText>
       ) : null}

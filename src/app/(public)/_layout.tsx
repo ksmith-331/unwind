@@ -26,6 +26,7 @@ export default function PublicLayout() {
         <Stack.Screen name="forgot-password" />
         <Stack.Screen name="verify-email" />
         <Stack.Screen name="new-user-setup" />
+        <Stack.Screen name="auth/callback" />
       </Stack>
     </View>
   );

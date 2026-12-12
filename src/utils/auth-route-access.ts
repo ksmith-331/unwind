@@ -1,4 +1,5 @@
 const transitionalPublicRoutes = new Set([
+  '/auth/callback',
   '/verify-email',
   '/new-user-setup',
 ]);

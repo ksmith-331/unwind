@@ -77,23 +77,29 @@ synchronized Markdown documents are the implementation reference, with
 - Pattern remix metadata may identify one direct `remixedFromPatternId`;
   there is no ancestry-chain traversal or real Remix copying in the mock.
 - Use typed mock data that preserves conceptual relationships. Application-
-  data integration and live persistence remain deferred; Auth session and
-  route protection are implemented without auth actions or profile queries.
-  See `ENGINEERING.md`.
+  data integration and live persistence remain deferred; Auth actions,
+  session validation, and profile-completeness routing are implemented. See
+  `ENGINEERING.md` for current verification and deep-link testing behavior.
 - Pattern, Tutorial, and Inventory details use transparent modal overlays over
   the exact originating screen; see `PRODUCT_SPEC.md`, `NAVIGATION.md`, and
   `DESIGN_SYSTEM.md`.
 - `src/providers/auth-provider.tsx` restores and observes Supabase Auth session
-  state; the root Splash waits for fonts and initial session resolution.
-  Root route protection covers `(app)` plus direct detail, creator, and
-  workspace routes. Verify Email and New User Setup are temporary public
-  exceptions.
+  state, performs a focused caller-profile existence check for verified
+  sessions, and owns Sign In, Sign Up, verification resend/callback, profile
+  setup, and Sign Out. The root Splash waits for fonts, session restoration,
+  and the initial profile-completeness check. Root route protection covers
+  `(app)` plus direct detail, creator, and workspace routes; Verify Email,
+  New User Setup, and `/auth/callback` are state-limited transitional routes.
 - Sign In retains one `__DEV__`-only in-memory route bypass. It is separate
   from the real Supabase Session/User and never authorizes application data.
-  Real email/password Sign In now uses AuthProvider and Supabase Auth;
-  Settings -> Account -> Log Out uses AuthProvider to end the real session.
-  Log Out only clears the DEV bypass when no real Session exists. Registration,
-  profile creation, and other Auth actions remain deferred to later slices.
+  Real email/password Sign In and required-verification Registration use
+  AuthProvider and Supabase Auth. A verified profile-less user completes
+  `complete_profile_setup(username)` through the provider; the database creates
+  `profiles` and default `user_stats` atomically for `auth.uid()`. Settings ->
+  Account -> Log Out uses AuthProvider to end the real session. DEV bypass
+  remains in-memory, skips profile checks, and cannot call the setup RPC or
+  authorize database access. Password recovery, profile editing, and normal
+  application-data loading remain deferred.
 
 Expo Router routes live under `src/app`. Do not create a second root app
 directory. Consult the authority documents above before implementation.

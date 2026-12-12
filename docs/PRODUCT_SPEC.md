@@ -15,29 +15,37 @@ crafting community.
 
 - The application always displays the native splash screen while loading.
 - Startup keeps the native Splash visible until fonts and the persisted
-  Supabase Auth session are resolved. A real session proceeds to Landing;
-  otherwise the app proceeds to Welcome. Session restoration does not query an
-  application profile.
+  Supabase Auth session are resolved. A verified real session triggers a
+  focused lookup of the caller's own profile before routing: a complete account
+  proceeds to Landing, an account without a profile proceeds to New User Setup,
+  and an unverified session proceeds to Verify Email. A signed-out user
+  proceeds to Welcome. This profile check does not load normal application
+  data.
 - Welcome links to Sign In and Register. Sign In validates the entered email
   and password locally, then authenticates through Supabase Auth in UnWind-Dev.
-  AuthProvider observes the resulting real session and route protection takes
-  the user to Landing; the screen does not create a session or manually
-  navigate on success. Registration remains a UI-only form and does not create
-  an account. Sign In does not load or create an application profile.
+  AuthProvider observes the resulting real session and routes according to
+  email-verification and profile-completeness state. Register validates email,
+  required password/confirmation, and matching passwords, then creates the
+  Auth identity through Supabase Auth. Email verification is required; Register
+  routes to Verify Email and does not create the application profile.
+- A verified authenticated user without a profile completes New User Setup by
+  choosing a unique username (3-30 ASCII letters, digits, underscores, or
+  hyphens; outer whitespace is trimmed and case is preserved). The
+  `complete_profile_setup` RPC creates `profiles` and default `user_stats`
+  atomically for `auth.uid()`. It does not accept a client-supplied user ID.
 - A single `__DEV__`-only shortcut on Sign In may enter the mock app through an
   in-memory route bypass. It creates no Supabase user, Session, or User, is not
-  persisted, and does not authorize application data.
+  persisted, skips profile-completeness routing, and does not authorize
+  application data.
 - Forgot Password remains an informational placeholder until password
-  recovery is implemented. Verify Email and New User Setup remain available
-  placeholders. These transitional routes remain available regardless of
-  current session state until verification and onboarding behavior is defined.
-- Real email/password Sign In proceeds to Landing after Auth state updates.
-  Settings -> Account -> Log Out asks for confirmation, then signs out through
+  recovery is implemented. Verify Email is available to signed-out and
+  unverified users; New User Setup is available only to verified authenticated
+  users whose profile is missing.
+- Settings -> Account -> Log Out asks for confirmation, then signs out through
   Supabase Auth. AuthProvider observes the cleared session and route protection
   returns the user to Welcome. When only the DEV bypass is active, Log Out
-  clears that in-memory bypass without calling Supabase Auth. Registration,
-  profile setup, email verification, and password recovery remain future
-  milestones.
+  clears that in-memory bypass without calling Supabase Auth. Password
+  recovery, profile editing, and application-data loading remain deferred.
 - Backend access requires an authenticated UnWind account. The `anon` role
   receives no application-table access. “Community” content is readable by
   authenticated users who do not own it, subject to publication and archival

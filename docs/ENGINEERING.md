@@ -43,11 +43,12 @@ The current UI milestone defers:
 - application data integration and live persistence
 - Real completion synchronization
 - Functional filtering where it is not yet implemented
-- Registration, password recovery, email verification, profile setup,
-  and application data loading
+- password recovery and profile editing
+- application-data loading
 
-Do not infer that a planned product action is functional before its
-implementation milestone.
+Registration, required email verification, and initial profile setup are
+implemented with Supabase Auth and the account-setup RPC. This does not replace
+mock application data or authorize normal data loading.
 
 ## Backend security boundary
 
@@ -145,33 +146,95 @@ Storage objects.
 
 ## Authentication and route protection
 
-`src/providers/auth-provider.tsx` is the single source of Supabase Auth session
-state. It restores the persisted session with `getSession()`, subscribes to
-Auth state changes, and exposes the real `Session`/`User`, initialization
-status, safe initialization errors, and a real `signIn(email, password)`
-and a real `signOut()` operation. The Sign In screen trims and lowercases
-email, validates required fields and a basic email format, then calls the
-provider. The provider calls `supabase.auth.signInWithPassword`; Auth state
-changes—not a screen-created session or manual redirect—drive the transition
-to Landing. Settings -> Account -> Log Out calls `supabase.auth.signOut()`
-through the provider after confirmation. A successful Auth event clears the
-real session and Supabase removes its persisted session; route protection
-returns the user to Welcome. Errors leave provider session state untouched and
-are surfaced as safe retryable UI messages. Supabase manages session
-persistence through the configured storage adapter; credentials are never
-persisted by the app. Safe diagnostic fields do not include credentials or
-tokens. The provider does not query or create an application profile; an Auth
-identity is not proof that profile setup is complete.
+`src/providers/auth-provider.tsx` is the single source of real Supabase Auth
+session state. It restores the persisted session with `getSession()`,
+subscribes to Auth state changes, and owns Sign In, Sign Up, verification
+resend/callback, account-status lookup, profile setup, and Sign Out. Sign In
+and Register trim and lowercase email; passwords are never trimmed. Both forms
+validate required values and basic email syntax, and Register also requires a
+matching confirmation. The UI does not impose a password-strength floor:
+the UnWind-Dev Auth settings endpoint confirms signup is enabled and email
+autoconfirm is disabled, but does not expose the configured password minimum or
+strength rules. Supabase remains the password-policy authority and any Auth
+policy rejection is shown as a safe message.
+
+Email verification is required. Register calls `supabase.auth.signUp()` with
+`Linking.createURL('auth/callback')` as `emailRedirectTo` and does not create an
+application profile. Verify Email uses `supabase.auth.resend({ type: 'signup'
+})` with the same redirect and a UI cooldown. The existing app scheme is
+`unwind`; `detectSessionInUrl` remains disabled. The callback route reads
+Supabase's implicit-flow access and refresh tokens from the incoming link and
+passes them to `supabase.auth.setSession()`. AuthProvider then observes the real
+session and checks account status rather than assuming a confirmation event or
+screen-level route outcome.
+
+Supabase completes email verification before redirecting to the configured
+callback. The stable mobile callback for a development build is
+`unwind://auth/callback`; the verification link is expected to include
+`type=signup` and `redirect_to=unwind://auth/callback`. Allow this callback in
+the UnWind-Dev Supabase Auth URL Configuration.
+
+Expo Go does not reliably handle UnWind's custom scheme. For Expo Go testing,
+use the supported fallback: register, open the verification link, return to
+UnWind, sign in, then continue to New User Setup. Do not disable email
+verification to work around Expo Go. A future Expo development build must
+validate the complete callback flow: open the verification link, UnWind opens,
+the `/auth/callback` route handles the session, and the user reaches New User
+Setup.
+
+Custom Gmail SMTP is configured only in hosted UnWind-Dev. Its App Password
+must never appear in source code, environment files, documentation, or chat.
+No hosted Auth redirect or SMTP configuration is changed by this
+implementation.
+
+Whenever a real session is established or restored, AuthProvider validates it
+with `supabase.auth.getUser()` before trusting its email status or checking
+`profiles.id`. A server-confirmed unverified user routes to Verify Email; a
+verified user with no profile routes to New User Setup, and an existing profile
+routes to Landing. Explicit missing, invalid, expired, or unauthorized Auth
+responses clear only the current local session with
+`supabase.auth.signOut({ scope: 'local' })`; centralized routing then returns
+the user to Welcome. Retryable network failures retain the session and expose
+a safe retry state. Profile-setup authorization failures are revalidated before
+they can route to Verify Email. Verify Email and New User Setup provide a
+Return to Sign In action that clears the local session and pending resend
+cooldown first. The root native Splash waits for fonts, session restoration,
+and initial account resolution so Landing cannot flash before account status
+is known. This is the only profile read in this phase; normal profile and
+application data loading remain deferred.
+
+New User Setup trims only outer username whitespace and validates 3-30 ASCII
+letters, digits, underscores, or hyphens without changing case or deleting
+invalid characters. Database uniqueness remains authoritative; the UI maps a
+duplicate RPC result to a safe “That username is already taken” message and
+does not pre-check availability.
+`public.complete_profile_setup(username text)` accepts no user ID, derives the
+caller from `auth.uid()`, requires a verified Auth email, and atomically
+inserts `profiles.id = auth.uid()` plus the default `user_stats` row. It is a
+narrow `SECURITY DEFINER` RPC with a fixed search path; EXECUTE is granted only
+to `authenticated`, not `PUBLIC`, `anon`, or `service_role`. Ordinary clients
+still cannot directly insert profiles or insert/update Stats. No
+`service_role` key is used in Expo.
+
+Settings -> Account -> Log Out calls `supabase.auth.signOut()` through the
+provider after confirmation. A successful Auth event clears the real session
+and Supabase removes its persisted session; route protection returns the user
+to Welcome. Errors leave provider session state untouched and are surfaced as
+safe retryable UI messages. Supabase manages session persistence through the
+configured storage adapter; credentials are never persisted by the app. Safe
+diagnostic fields do not include credentials or tokens.
 
 The root `Stack.Protected` guards the `(app)` group and the separately
-presented Pattern, Tutorial, Inventory, creator, and workspace routes. The root
-index sends a real session to Landing and a signed-out user to Welcome.
-`/verify-email` and `/new-user-setup` remain temporarily available regardless
-of session state; no verification or onboarding state is inferred. The native
-Splash remains visible until both fonts and initial session restoration resolve.
-On restoration failure, expose a safe error to the provider and continue as
-unauthenticated rather than holding Splash indefinitely. Do not add a timeout
-or a separate React splash screen.
+presented Pattern, Tutorial, Inventory, creator, and workspace routes until a
+verified account has a profile. `/verify-email`, `/new-user-setup`, and
+`/auth/callback` are transitional routes with state-specific guards. The root
+index routes signed-out users to Welcome, unverified sessions to Verify Email,
+profile-less verified users to New User Setup, and complete users to Landing.
+On session-restoration failure, expose a safe error and continue as
+unauthenticated rather than holding Splash indefinitely. A retryable failure
+during server-side session validation instead keeps the local session and
+blocks account routing until retry succeeds. Do not add a timeout or a separate
+React splash screen.
 
 Keep exactly one Sign In development shortcut, gated by `__DEV__`. It sets the
 provider's in-memory `isDevelopmentBypass` solely to allow mock app routes. It
@@ -180,16 +243,16 @@ authorizes application data. Application data access must require a real
 authenticated Supabase session. The bypass clears on app restart and will be
 removed in a later authentication milestone. If Settings is opened using only
 the DEV bypass, its Log Out action clears that in-memory flag without calling
-Supabase Auth. With a real Session, Log Out uses the provider's real
-`signOut()` action instead.
+Supabase Auth. It skips profile-completeness routing but never represents a
+Supabase Session, authorizes data access, or calls the profile-setup RPC. With a
+real Session, Log Out uses the provider's real `signOut()` action instead.
 
-Welcome, Register, Forgot Password, Verify Email, and New User Setup remain
-placeholders or UI-only flows. Real email/password Sign In is implemented;
-Sign Out is implemented; registration, password recovery,
-email-verification behavior, profile creation, and application data loading
-remain deferred. Auth screens must not own or simulate session state. The DEV
-bypass is temporary and must remain separate from real authentication and
-database authorization.
+Welcome, Register, Verify Email, and New User Setup are wired to the real
+Auth/account-setup flow. Forgot Password remains a placeholder. Real
+email/password Sign In and Sign Out remain functional. Password recovery,
+profile editing, and application data loading are deferred. Auth screens must
+not own or simulate session state. The DEV bypass is temporary and remains
+separate from real authentication and database authorization.
 
 Expo Go and development builds do not fully reproduce the native splash screen;
 verify its presentation on a release build as well.

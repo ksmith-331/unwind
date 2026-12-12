@@ -17,8 +17,9 @@ import { theme } from '@/theme';
 
 type AuthFormLayoutProps = {
   title: string;
-  backAccessibilityLabel: string;
-  onBack: () => void;
+  backAccessibilityLabel?: string;
+  onBack?: () => void;
+  showBackButton?: boolean;
   children: ReactNode;
   developmentAction?: ReactNode;
 };
@@ -27,6 +28,7 @@ export function AuthFormLayout({
   title,
   backAccessibilityLabel,
   onBack,
+  showBackButton = true,
   children,
   developmentAction,
 }: AuthFormLayoutProps) {
@@ -38,22 +40,28 @@ export function AuthFormLayout({
       contentContainerStyle={styles.screenContent}
       style={styles.transparentScreen}>
       <View style={styles.page}>
-        <Pressable
-          accessibilityLabel={backAccessibilityLabel}
-          accessibilityRole="button"
-          onPress={onBack}
-          style={({ pressed }) => [
-            styles.backButton,
-            pressed && styles.pressed,
-          ]}>
-          <SymbolView
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-            size={22}
-            tintColor={theme.colors.navigation}
-          />
-        </Pressable>
+        {showBackButton ? (
+          <Pressable
+            accessibilityLabel={backAccessibilityLabel}
+            accessibilityRole="button"
+            onPress={onBack}
+            style={({ pressed }) => [
+              styles.backButton,
+              pressed && styles.pressed,
+            ]}>
+            <SymbolView
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              name={{
+                ios: 'chevron.left',
+                android: 'arrow_back',
+                web: 'arrow_back',
+              }}
+              size={22}
+              tintColor={theme.colors.navigation}
+            />
+          </Pressable>
+        ) : null}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.keyboardAvoiding}>

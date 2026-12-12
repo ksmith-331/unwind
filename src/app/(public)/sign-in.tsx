@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -16,12 +16,19 @@ import { theme } from '@/theme';
 const emailFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInRoute() {
+  const { notice: noticeParam } = useLocalSearchParams<{ notice?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSessionNoticeDismissed, setIsSessionNoticeDismissed] =
+    useState(false);
   const isSubmittingRef = useRef(false);
   const { signIn } = useAuth();
+  const sessionNotice =
+    noticeParam === 'session-invalid' && !isSessionNoticeDismissed
+      ? 'Your session is no longer valid. Please sign in again.'
+      : null;
 
   const handleSignIn = useCallback(async () => {
     if (isSubmittingRef.current) {
@@ -49,6 +56,13 @@ export default function SignInRoute() {
     try {
       const result = await signIn(normalizedEmail, password);
       if (!result.success) {
+        if (result.failure.category === 'email-not-confirmed') {
+          router.replace({
+            pathname: '/verify-email',
+            params: { email: normalizedEmail },
+          });
+          return;
+        }
         setErrorMessage(getSignInErrorMessage(result.failure.category));
       }
     } finally {
@@ -74,6 +88,7 @@ export default function SignInRoute() {
           onChangeText={(value) => {
             setEmail(value);
             setErrorMessage(null);
+            setIsSessionNoticeDismissed(true);
           }}
           textContentType="emailAddress"
           value={email}
@@ -85,6 +100,7 @@ export default function SignInRoute() {
           onChangeText={(value) => {
             setPassword(value);
             setErrorMessage(null);
+            setIsSessionNoticeDismissed(true);
           }}
           onSubmitEditing={() => {
             void handleSignIn();
@@ -97,14 +113,14 @@ export default function SignInRoute() {
       </View>
 
       <View style={styles.errorSlot}>
-        {errorMessage ? (
+        {errorMessage || sessionNotice ? (
           <AppText
             accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            color="primaryAction"
+            accessibilityRole={errorMessage ? 'alert' : 'status'}
+            color={errorMessage ? 'primaryAction' : 'primaryText'}
             style={styles.errorText}
             variant="bodySmall">
-            {errorMessage}
+            {errorMessage ?? sessionNotice}
           </AppText>
         ) : null}
       </View>
@@ -138,6 +154,8 @@ function getSignInErrorMessage(category: SignInFailureCategory) {
   switch (category) {
     case 'invalid-credentials':
       return 'Email or password is incorrect.';
+    case 'email-not-confirmed':
+      return 'Verify your email address before signing in.';
     case 'network':
       return 'Unable to connect. Check your connection and try again.';
     default:

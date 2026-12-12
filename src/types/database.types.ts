@@ -432,6 +432,21 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"complete_profile_setup":
+{ Args: { "username": string }; Returns: {
+              "avatar_path": string | null,
+"created_at": string,
+"id": string,
+"is_anonymized": boolean,
+"updated_at": string,
+"username": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "complete_tutorial":
 { Args: { "tutorial_id": string }; Returns: {
               "completed_at": string | null,

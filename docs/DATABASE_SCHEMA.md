@@ -192,9 +192,11 @@ username
   unique
 ```
 
-Usernames should be compared case-insensitively at the application and database
-levels. The implementation may use `citext` or a unique index on
-`lower(username)`.
+Usernames are 3 through 30 ASCII letters, digits, underscores, or hyphens
+(`^[A-Za-z0-9_-]+$`). Account setup trims leading and trailing whitespace
+before validation and storage, preserves the remaining case, and does not
+silently remove invalid characters. Uniqueness is case-insensitive and is
+enforced by the existing unique index on `lower(username)`.
 
 ```text
 avatar_path
@@ -257,7 +259,8 @@ They are not columns on `profiles`.
   ordinarily edit only `username` and `avatar_path`.
 - Ordinary clients must not write `id`, `is_anonymized`, `created_at`, or
   `updated_at`. Email, password, and security changes belong to Supabase Auth.
-- Profile creation should occur as part of trusted account setup.
+- Profile creation must use the authenticated account-setup operation
+  documented below; ordinary clients must not directly insert profiles.
 - When `profiles.is_anonymized` is true, the user's public profile identity is
   globally masked as “Anonymous User” with a generic avatar. Content abandonment
   is separate and applies only to the specific Pattern or Tutorial whose
@@ -1658,7 +1661,28 @@ as part of RLS.
 
 ---
 
-# Progress transactions
+# Account setup
+
+`public.complete_profile_setup(username text)` is the narrow account-setup RPC.
+It accepts no user ID: it derives the caller from `auth.uid()`, requires that
+the caller's Auth email is verified, and rejects setup if that caller already
+has a profile. It trims outer whitespace, validates the username rules above,
+and preserves the submitted case.
+
+The function inserts `profiles.id = auth.uid()` and the requested username,
+then creates the caller's `user_stats` row using its schema defaults in the
+same transaction. A failure creating either row rolls back both. It returns
+the created profile row and exposes no Auth secrets.
+
+Because ordinary authenticated clients have no direct profile or Stats INSERT
+permission, this function uses `SECURITY DEFINER` with a fixed
+`search_path = pg_catalog` and schema-qualified database objects. EXECUTE is
+revoked from `PUBLIC`, `anon`, and `service_role`, and granted only to
+`authenticated`. `service_role` does not need this RPC; trusted service
+operations are outside this client account-setup flow. Do not weaken profiles
+or Stats RLS/grants to support account setup.
+
+## Progress transactions
 
 Progress mutations affect both current state and History and should therefore be
 atomic.
@@ -2000,9 +2024,10 @@ Recommended migration order:
 15. `user_stats`
 16. indexes
 17. Row Level Security policies
-18. transactional progress functions
-19. development seed data
-20. generated TypeScript database types
+18. account-setup function
+19. transactional progress functions
+20. development seed data
+21. generated TypeScript database types
 
 Do not connect app screens directly to partially secured tables. Complete and
 test Row Level Security for each implementation slice before replacing that

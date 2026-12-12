@@ -3,7 +3,7 @@ import { useFonts } from 'expo-font';
 import { DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -39,15 +39,39 @@ function RootLayoutContent({
 }: RootLayoutContentProps) {
   const pathname = usePathname();
   const previousScreenStatusStyle = useRef<'dark' | 'light'>('dark');
-  const { isAuthenticated, isDevelopmentBypass, isInitializing } = useAuth();
+  const [hasHiddenSplash, setHasHiddenSplash] = useState(false);
+  const {
+    accountStatus,
+    isAuthenticated,
+    isDevelopmentBypass,
+    isInitializing,
+  } = useAuth();
+  const isAccountStatusLoading =
+    isAuthenticated && accountStatus === 'checking';
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && !isInitializing) {
+    if (
+      (fontsLoaded || fontError) &&
+      !isInitializing &&
+      !isAccountStatusLoading &&
+      !hasHiddenSplash
+    ) {
       void SplashScreen.hideAsync();
+      setHasHiddenSplash(true);
     }
-  }, [fontError, fontsLoaded, isInitializing]);
+  }, [
+    fontError,
+    fontsLoaded,
+    hasHiddenSplash,
+    isAccountStatusLoading,
+    isInitializing,
+  ]);
 
-  if ((!fontsLoaded && !fontError) || isInitializing) {
+  if (
+    (!fontsLoaded && !fontError) ||
+    isInitializing ||
+    (isAccountStatusLoading && !hasHiddenSplash)
+  ) {
     return null;
   }
 
@@ -73,7 +97,10 @@ function RootLayoutContent({
   }
 
   const canAccessAuthenticatedRoutes =
-    isAuthenticated || isDevelopmentBypass;
+    (isAuthenticated && accountStatus === 'ready') || isDevelopmentBypass;
+  const canAccessPublicRoutes =
+    (!isAuthenticated && !isDevelopmentBypass) ||
+    isTransitionalPublicRoute(pathname);
 
   return (
     <SafeAreaProvider>
@@ -88,10 +115,7 @@ function RootLayoutContent({
             }}>
             <Stack.Screen name="index" />
             <Stack.Protected
-              guard={
-                !canAccessAuthenticatedRoutes ||
-                isTransitionalPublicRoute(pathname)
-              }>
+              guard={canAccessPublicRoutes}>
               <Stack.Screen name="(public)" />
             </Stack.Protected>
             <Stack.Protected guard={canAccessAuthenticatedRoutes}>

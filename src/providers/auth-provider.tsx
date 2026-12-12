@@ -2,15 +2,18 @@ import {
   isAuthApiError,
   isAuthError,
   isAuthRetryableFetchError,
+  isAuthSessionMissingError,
   type Session,
   type User,
 } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
@@ -19,9 +22,14 @@ import { supabase } from '@/lib/supabase';
 
 const sessionRestoreError =
   'Unable to restore the saved authentication session. Please try again.';
+const profileStatusError =
+  'Unable to check account setup. Please try again.';
+const invalidSessionError =
+  'Your session is no longer valid. Please sign in again.';
 
 export type SignInFailureCategory =
   | 'invalid-credentials'
+  | 'email-not-confirmed'
   | 'network'
   | 'unexpected';
 
@@ -48,16 +56,69 @@ export type SignOutResult =
       diagnostics?: AuthErrorDiagnostics;
     };
 
+export type SignUpFailureCategory =
+  | 'password-policy'
+  | 'rate-limited'
+  | 'network'
+  | 'unexpected';
+
+export type SignUpResult =
+  | { success: true }
+  | { success: false; category: SignUpFailureCategory };
+
+export type ResendVerificationResult =
+  | { success: true }
+  | { success: false; category: 'network' | 'unexpected' }
+  | {
+      success: false;
+      category: 'rate-limited';
+      retryAfterSeconds: number;
+    };
+
+export type AccountStatus =
+  | 'signed-out'
+  | 'checking'
+  | 'email-unverified'
+  | 'setup-required'
+  | 'ready'
+  | 'error';
+
+export type AuthCallbackResult =
+  | { success: true }
+  | { success: false };
+
+export type ProfileSetupResult =
+  | { success: true }
+  | {
+      success: false;
+      reason:
+        | 'username-taken'
+        | 'email-unverified'
+        | 'not-authenticated'
+        | 'session-invalid'
+        | 'unexpected';
+    };
+
 type AuthContextValue = {
   session: Session | null;
   user: User | null;
   isInitializing: boolean;
   isAuthenticated: boolean;
   initializationError: string | null;
+  accountStatus: AccountStatus;
+  accountStatusError: string | null;
   isDevelopmentBypass: boolean;
   enterDevelopmentBypass: () => void;
   clearDevelopmentBypass: () => void;
+  clearLocalAuthSession: () => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
+  signUp: (email: string, password: string) => Promise<SignUpResult>;
+  resendVerification: (
+    email: string,
+  ) => Promise<ResendVerificationResult>;
+  completeAuthCallback: (url: string) => Promise<AuthCallbackResult>;
+  completeProfileSetup: (username: string) => Promise<ProfileSetupResult>;
+  refreshAccountStatus: () => Promise<AccountStatus>;
   signOut: () => Promise<SignOutResult>;
 };
 
@@ -69,7 +130,52 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [initializationError, setInitializationError] = useState<string | null>(
     null,
   );
+  const [accountStatus, setAccountStatus] =
+    useState<AccountStatus>('signed-out');
+  const [accountStatusError, setAccountStatusError] = useState<string | null>(
+    null,
+  );
   const [isDevelopmentBypass, setIsDevelopmentBypass] = useState(false);
+  const sessionRef = useRef<Session | null>(null);
+  const resendCooldownRef = useRef<{
+    email: string;
+    retryAt: number;
+  } | null>(null);
+
+  const clearLocalAuthSession = useCallback(async () => {
+    resendCooldownRef.current = null;
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      const {
+        data: { session: remainingSession },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || remainingSession) {
+        if (error) {
+          reportSignOutFailure(getAuthErrorDiagnostics(error));
+        }
+        if (sessionError) {
+          reportSignOutFailure(getAuthErrorDiagnostics(sessionError));
+        }
+        return false;
+      }
+
+      if (error) {
+        reportSignOutFailure(getAuthErrorDiagnostics(error));
+      }
+      sessionRef.current = null;
+      setSession(null);
+      setAccountStatus('signed-out');
+      setAccountStatusError(null);
+      setInitializationError(null);
+      setIsDevelopmentBypass(false);
+      return true;
+    } catch (error) {
+      reportSignOutFailure(getAuthErrorDiagnostics(error));
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -93,8 +199,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
 
       receivedAuthEvent = true;
+      const previousSession = sessionRef.current;
+      const identityChanged =
+        previousSession?.user.id !== nextSession?.user.id ||
+        previousSession?.user.email_confirmed_at !==
+          nextSession?.user.email_confirmed_at;
+      sessionRef.current = nextSession;
+      if (!nextSession) {
+        resendCooldownRef.current = null;
+      }
       setSession(nextSession);
       setInitializationError(null);
+      if (identityChanged) {
+        setAccountStatus(getInitialAccountStatus(nextSession));
+        setAccountStatusError(null);
+      }
       if (nextSession) {
         setIsDevelopmentBypass(false);
       }
@@ -109,11 +228,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
         if (error) {
           if (!receivedAuthEvent) {
+            sessionRef.current = null;
             setSession(null);
+            setAccountStatus('signed-out');
           }
           setInitializationError(sessionRestoreError);
         } else if (!receivedAuthEvent) {
+          sessionRef.current = data.session;
           setSession(data.session);
+          setAccountStatus(getInitialAccountStatus(data.session));
+          setAccountStatusError(null);
           setInitializationError(null);
         }
       } catch {
@@ -122,7 +246,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
 
         if (!receivedAuthEvent) {
+          sessionRef.current = null;
           setSession(null);
+          setAccountStatus('signed-out');
         }
         setInitializationError(sessionRestoreError);
       } finally {
@@ -137,6 +263,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
       subscription.unsubscribe();
     };
   }, []);
+
+  const sessionUserId = session?.user.id ?? null;
+  const emailConfirmedAt = session?.user.email_confirmed_at ?? null;
+
+  useEffect(() => {
+    if (!sessionUserId) {
+      setAccountStatus('signed-out');
+      setAccountStatusError(null);
+      return;
+    }
+
+    let isActive = true;
+    setAccountStatus('checking');
+    setAccountStatusError(null);
+
+    const resolveStatus = async () => {
+      try {
+        const result = await loadAccountStatus(sessionUserId);
+        if (!isActive || sessionRef.current?.user.id !== sessionUserId) {
+          return;
+        }
+
+        if (result.kind === 'invalid-session') {
+          const cleared = await clearLocalAuthSession();
+          if (!cleared && isActive) {
+            setAccountStatus('error');
+            setAccountStatusError(invalidSessionError);
+          }
+          return;
+        }
+
+        setAccountStatus(result.status);
+      } catch (error) {
+        if (isActive) {
+          setAccountStatus('error');
+          setAccountStatusError(profileStatusError);
+          reportProfileStatusFailure(error);
+        }
+      }
+    };
+
+    void resolveStatus();
+
+    return () => {
+      isActive = false;
+    };
+  }, [clearLocalAuthSession, emailConfirmedAt, sessionUserId]);
 
   const enterDevelopmentBypass = useCallback(() => {
     if (__DEV__) {
@@ -168,13 +341,226 @@ export function AuthProvider({ children }: PropsWithChildren) {
       } catch (error) {
         const failure = classifySignInFailure(error);
         reportSignInFailure(failure);
-        return {
-          success: false,
-          failure,
-        };
+        return { success: false, failure };
       }
     },
     [],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string): Promise<SignUpResult> => {
+      try {
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: Linking.createURL('auth/callback'),
+          },
+        });
+
+        if (!error) {
+          return { success: true };
+        }
+
+        const category = classifySignUpFailure(error);
+        reportAuthActionFailure('Sign Up', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = classifySignUpFailure(error);
+        reportAuthActionFailure('Sign Up', category, error);
+        return { success: false, category };
+      }
+    },
+    [],
+  );
+
+  const resendVerification = useCallback(
+    async (email: string): Promise<ResendVerificationResult> => {
+      const currentTime = Date.now();
+      const previousRequest = resendCooldownRef.current;
+      if (previousRequest?.email === email && previousRequest.retryAt > currentTime) {
+        return {
+          success: false,
+          category: 'rate-limited',
+          retryAfterSeconds: Math.ceil(
+            (previousRequest.retryAt - currentTime) / 1000,
+          ),
+        };
+      }
+
+      resendCooldownRef.current = {
+        email,
+        retryAt: currentTime + 30_000,
+      };
+
+      try {
+        const { error } = await supabase.auth.resend({
+          type: 'signup',
+          email,
+          options: {
+            emailRedirectTo: Linking.createURL('auth/callback'),
+          },
+        });
+
+        if (!error) {
+          return { success: true };
+        }
+
+        const category = classifyGeneralAuthFailure(error);
+        reportAuthActionFailure('Verification resend', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = classifyGeneralAuthFailure(error);
+        reportAuthActionFailure('Verification resend', category, error);
+        return { success: false, category };
+      }
+    },
+    [],
+  );
+
+  const completeAuthCallback = useCallback(
+    async (url: string): Promise<AuthCallbackResult> => {
+      const tokens = getSessionTokens(url);
+      if (!tokens) {
+        return { success: false };
+      }
+
+      try {
+        const { data, error } = await supabase.auth.setSession(tokens);
+        if (error || !data.session) {
+          if (error) {
+            reportAuthActionFailure(
+              'Email verification callback',
+              classifyGeneralAuthFailure(error),
+              error,
+            );
+          }
+          return { success: false };
+        }
+
+        const previousSession = sessionRef.current;
+        const identityChanged =
+          previousSession?.user.id !== data.session.user.id ||
+          previousSession?.user.email_confirmed_at !==
+            data.session.user.email_confirmed_at;
+        sessionRef.current = data.session;
+        setSession(data.session);
+        if (identityChanged) {
+          setAccountStatus(getInitialAccountStatus(data.session));
+          setAccountStatusError(null);
+        }
+        return { success: true };
+      } catch (error) {
+        reportAuthActionFailure(
+          'Email verification callback',
+          classifyGeneralAuthFailure(error),
+          error,
+        );
+        return { success: false };
+      }
+    },
+    [],
+  );
+
+  const refreshAccountStatus =
+    useCallback(async (): Promise<AccountStatus> => {
+      if (!session) {
+        setAccountStatus('signed-out');
+        setAccountStatusError(null);
+        return 'signed-out';
+      }
+
+      setAccountStatus('checking');
+      setAccountStatusError(null);
+      try {
+        const result = await loadAccountStatus(session.user.id);
+        if (sessionRef.current?.user.id !== session.user.id) {
+          return sessionRef.current ? 'checking' : 'signed-out';
+        }
+
+        if (result.kind === 'invalid-session') {
+          const cleared = await clearLocalAuthSession();
+          if (cleared) {
+            return 'signed-out';
+          }
+          setAccountStatus('error');
+          setAccountStatusError(invalidSessionError);
+          return 'error';
+        }
+
+        setAccountStatus(result.status);
+        return result.status;
+      } catch (error) {
+        setAccountStatus('error');
+        setAccountStatusError(profileStatusError);
+        reportProfileStatusFailure(error);
+        return 'error';
+      }
+    }, [clearLocalAuthSession, session]);
+
+  const completeProfileSetup = useCallback(
+    async (username: string): Promise<ProfileSetupResult> => {
+      if (!session) {
+        return { success: false, reason: 'not-authenticated' };
+      }
+      if (accountStatus === 'email-unverified') {
+        setAccountStatus('email-unverified');
+        return { success: false, reason: 'email-unverified' };
+      }
+
+      try {
+        const { data, error } = await supabase.rpc(
+          'complete_profile_setup',
+          { username },
+        );
+
+        if (error) {
+          if (error.code === '23505') {
+            return { success: false, reason: 'username-taken' };
+          }
+          if (
+            error.code === '42501' ||
+            error.code === 'PGRST301' ||
+            error.code === 'PGRST303' ||
+            error.code === 'P0001' ||
+            isInvalidAuthSessionError(error)
+          ) {
+            const refreshedStatus = await refreshAccountStatus();
+            if (refreshedStatus === 'ready') {
+              return { success: true };
+            }
+            if (refreshedStatus === 'email-unverified') {
+              return { success: false, reason: 'email-unverified' };
+            }
+            if (refreshedStatus === 'signed-out') {
+              return { success: false, reason: 'session-invalid' };
+            }
+          }
+          reportProfileSetupFailure(error.code);
+          return { success: false, reason: 'unexpected' };
+        }
+
+        if (data.id !== session.user.id) {
+          setAccountStatus('error');
+          setAccountStatusError(profileStatusError);
+          return { success: false, reason: 'unexpected' };
+        }
+
+        setAccountStatus('ready');
+        setAccountStatusError(null);
+        return { success: true };
+      } catch (error) {
+        if (isInvalidAuthSessionError(error)) {
+          const cleared = await clearLocalAuthSession();
+          if (cleared) {
+            return { success: false, reason: 'session-invalid' };
+          }
+        }
+        reportProfileSetupFailure(getErrorCode(error));
+        return { success: false, reason: 'unexpected' };
+      }
+    },
+    [accountStatus, clearLocalAuthSession, refreshAccountStatus, session],
   );
 
   const signOut = useCallback(async (): Promise<SignOutResult> => {
@@ -213,20 +599,36 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isInitializing,
       isAuthenticated: session !== null,
       initializationError,
+      accountStatus,
+      accountStatusError,
       isDevelopmentBypass,
       enterDevelopmentBypass,
       clearDevelopmentBypass,
+      clearLocalAuthSession,
       signIn,
+      signUp,
+      resendVerification,
+      completeAuthCallback,
+      completeProfileSetup,
+      refreshAccountStatus,
       signOut,
     }),
     [
+      accountStatus,
+      accountStatusError,
       clearDevelopmentBypass,
+      clearLocalAuthSession,
+      completeAuthCallback,
+      completeProfileSetup,
       enterDevelopmentBypass,
       initializationError,
       isDevelopmentBypass,
       isInitializing,
+      refreshAccountStatus,
+      resendVerification,
       session,
       signIn,
+      signUp,
       signOut,
     ],
   );
@@ -254,12 +656,144 @@ function classifySignInFailure(error: unknown): SignInFailure {
     category = 'network';
   } else if (
     isAuthApiError(error) &&
+    diagnostics.code === 'email_not_confirmed'
+  ) {
+    category = 'email-not-confirmed';
+  } else if (
+    isAuthApiError(error) &&
     diagnostics.code === 'invalid_credentials'
   ) {
     category = 'invalid-credentials';
   }
 
   return { category, diagnostics };
+}
+
+function classifySignUpFailure(error: unknown): SignUpFailureCategory {
+  if (
+    isAuthApiError(error) &&
+    error.code === 'over_email_send_rate_limit'
+  ) {
+    return 'rate-limited';
+  }
+
+  if (
+    isAuthRetryableFetchError(error) ||
+    (isAuthError(error) && (error.status ?? 0) >= 500)
+  ) {
+    return 'network';
+  }
+
+  if (
+    isAuthApiError(error) &&
+    (error.code === 'weak_password' || error.code === 'password_too_short')
+  ) {
+    return 'password-policy';
+  }
+
+  return 'unexpected';
+}
+
+function classifyGeneralAuthFailure(
+  error: unknown,
+): 'network' | 'unexpected' {
+  return isAuthRetryableFetchError(error) ||
+    (isAuthError(error) && (error.status ?? 0) >= 500)
+    ? 'network'
+    : 'unexpected';
+}
+
+function getInitialAccountStatus(session: Session | null): AccountStatus {
+  if (!session) {
+    return 'signed-out';
+  }
+  return 'checking';
+}
+
+async function loadAccountStatus(userId: string) {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error) {
+    if (isConfirmedUnverifiedAuthError(error)) {
+      return { kind: 'status' as const, status: 'email-unverified' as const };
+    }
+    if (isInvalidAuthSessionError(error)) {
+      return { kind: 'invalid-session' as const };
+    }
+    throw error;
+  }
+
+  if (!user || user.id !== userId) {
+    return { kind: 'invalid-session' as const };
+  }
+  if (!user.email_confirmed_at) {
+    return { kind: 'status' as const, status: 'email-unverified' as const };
+  }
+
+  const hasProfile = await profileExists(userId);
+  return {
+    kind: 'status' as const,
+    status: hasProfile ? ('ready' as const) : ('setup-required' as const),
+  };
+}
+
+function isConfirmedUnverifiedAuthError(error: unknown) {
+  return isAuthApiError(error) && error.code === 'email_not_confirmed';
+}
+
+function isInvalidAuthSessionError(error: unknown) {
+  if (isAuthSessionMissingError(error)) {
+    return true;
+  }
+  if (!isAuthApiError(error)) {
+    return false;
+  }
+
+  return (
+    error.status === 401 ||
+    error.status === 403 ||
+    error.status === 404 ||
+    error.code === 'user_not_found' ||
+    error.code === 'session_not_found' ||
+    error.code === 'session_expired' ||
+    error.code === 'refresh_token_not_found' ||
+    error.code === 'bad_jwt'
+  );
+}
+
+async function profileExists(userId: string) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  return data !== null;
+}
+
+function getSessionTokens(url: string) {
+  try {
+    const parsedUrl = new URL(url);
+    const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
+    const accessToken =
+      hashParams.get('access_token') ?? parsedUrl.searchParams.get('access_token');
+    const refreshToken =
+      hashParams.get('refresh_token') ??
+      parsedUrl.searchParams.get('refresh_token');
+
+    return accessToken && refreshToken
+      ? { access_token: accessToken, refresh_token: refreshToken }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {
@@ -278,12 +812,51 @@ function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {
   };
 }
 
+function getErrorCode(error: unknown): string | null {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+  ) {
+    return error.code;
+  }
+  return null;
+}
+
 function reportSignInFailure(failure: SignInFailure) {
   if (__DEV__) {
     console.warn('Supabase Sign In failed', {
       category: failure.category,
       ...failure.diagnostics,
     });
+  }
+}
+
+function reportAuthActionFailure(
+  action: string,
+  category: string,
+  error: unknown,
+) {
+  if (__DEV__) {
+    console.warn(`Supabase ${action} failed`, {
+      category,
+      ...getAuthErrorDiagnostics(error),
+    });
+  }
+}
+
+function reportProfileStatusFailure(error: unknown) {
+  if (__DEV__) {
+    console.warn('Supabase profile status lookup failed', {
+      code: getErrorCode(error),
+    });
+  }
+}
+
+function reportProfileSetupFailure(code: string | null) {
+  if (__DEV__) {
+    console.warn('Supabase profile setup RPC failed', { code });
   }
 }
 

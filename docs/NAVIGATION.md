@@ -5,24 +5,32 @@ This document is authoritative for route hierarchy and navigation behavior.
 ## Public flow
 
 - The native splash is shown while the application loads. In the current
-  session-routing milestone, it remains visible until fonts and the persisted
-  Supabase Auth session are resolved. `/` routes a real session to `/landing`
-  and a signed-out user to `/welcome`.
+  account-routing flow, it remains visible until fonts, the persisted Supabase
+  Auth session, and any required profile-completeness lookup are resolved. `/`
+  routes a signed-out user to `/welcome`, an unverified session to
+  `/verify-email`, a verified session without a profile to `/new-user-setup`,
+  and a complete account to `/landing`.
 - Welcome navigates to `/sign-in` or `/register`. Sign In navigates to
   `/forgot-password`; Register offers a link back to Sign In. Back from
   Sign In or Register returns to Welcome, and Forgot Password returns to
   Sign In. Android Back follows the same public route stack.
-- Sign In calls Supabase Auth through AuthProvider; its Auth state transition
-  resolves to Landing without a screen-level redirect. Register remains
-  unconnected. Verify Email and New User Setup remain placeholders. These two
-  transitional routes remain available regardless of session state; no
-  verification or onboarding state is inferred.
-- Normal public auth routes are protected from authenticated users, who resolve
-  to Landing. Authenticated application routes are protected from signed-out
-  users, whose direct route attempts resolve through `/` to Welcome.
+- Sign In and Register call Supabase Auth through AuthProvider. An
+  unverified-account Sign In attempt opens `/verify-email`; successful
+  registration opens `/verify-email` and does not create an application
+  profile. A verified email link returns through `/auth/callback`; AuthProvider
+  establishes the real session and `/` routes to setup or Landing based on the
+  caller's profile. `/new-user-setup` completes the profile through the
+  account-setup RPC and returns to `/` for centralized routing.
+- Public auth routes are protected from authenticated users, except for the
+  transitional Verify Email, New User Setup, and `/auth/callback` routes.
+  `/new-user-setup` is limited to verified users whose profile is missing.
+  Authenticated app routes are protected until profile completeness is known
+  and the profile exists; direct signed-out route attempts resolve through `/`
+  to Welcome.
 - A development-only shortcut on Sign In enters the mock app through an
   in-memory route bypass. It creates no Supabase session or user, is not
-  persisted, and does not authorize database access.
+  persisted, skips profile-completeness routing, and does not authorize
+  database access.
 - The root app shell keeps one woven texture mounted beneath public auth,
   Landing, and authenticated routes; intentionally plain screens cover it
   with their own light surface.
