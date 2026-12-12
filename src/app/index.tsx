@@ -13,12 +13,17 @@ export default function IndexRoute() {
     isAuthenticated,
     isDevelopmentBypass,
     isInitializing,
+    isPasswordRecovery,
     refreshAccountStatus,
     user,
   } = useAuth();
 
   if (isInitializing) {
     return null;
+  }
+
+  if (isPasswordRecovery) {
+    return <Redirect href="./new-password" />;
   }
 
   if (isDevelopmentBypass) {

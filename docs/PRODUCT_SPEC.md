@@ -37,15 +37,17 @@ crafting community.
   in-memory route bypass. It creates no Supabase user, Session, or User, is not
   persisted, skips profile-completeness routing, and does not authorize
   application data.
-- Forgot Password remains an informational placeholder until password
-  recovery is implemented. Verify Email is available to signed-out and
-  unverified users; New User Setup is available only to verified authenticated
-  users whose profile is missing.
+- Forgot Password sends a neutral password-recovery request. Recovery callbacks
+  route to New Password and return to Sign In after the recovery session is
+  ended. Verify Email is available to signed-out and unverified users; New User
+  Setup is available only to verified authenticated users whose profile is
+  missing.
 - Settings -> Account -> Log Out asks for confirmation, then signs out through
   Supabase Auth. AuthProvider observes the cleared session and route protection
   returns the user to Welcome. When only the DEV bypass is active, Log Out
-  clears that in-memory bypass without calling Supabase Auth. Password
-  recovery, profile editing, and application-data loading remain deferred.
+  clears that in-memory bypass without calling Supabase Auth. Security supports
+  authenticated password changes. Profile editing and application-data loading
+  remain deferred.
 - Backend access requires an authenticated UnWind account. The `anon` role
   receives no application-table access. “Community” content is readable by
   authenticated users who do not own it, subject to publication and archival

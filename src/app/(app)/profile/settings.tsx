@@ -139,6 +139,7 @@ export default function ProfileSettingsRoute() {
           <SettingsRow
             detail="Password, multi-factor authentication"
             label="Security"
+            onPress={() => router.push('./security')}
             showSeparator
             trailing={{ type: 'chevron' }}
           />

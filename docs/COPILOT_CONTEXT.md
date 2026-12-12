@@ -96,10 +96,11 @@ synchronized Markdown documents are the implementation reference, with
   AuthProvider and Supabase Auth. A verified profile-less user completes
   `complete_profile_setup(username)` through the provider; the database creates
   `profiles` and default `user_stats` atomically for `auth.uid()`. Settings ->
-  Account -> Log Out uses AuthProvider to end the real session. DEV bypass
-  remains in-memory, skips profile checks, and cannot call the setup RPC or
-  authorize database access. Password recovery, profile editing, and normal
-  application-data loading remain deferred.
+  Account -> Log Out uses AuthProvider to end the real session. Password
+  recovery uses the Auth callback and a dedicated New Password route; Security
+  supports authenticated password changes. DEV bypass remains in-memory, skips
+  profile checks, and cannot call the setup RPC or authorize database access.
+  Profile editing and normal application-data loading remain deferred.
 
 Expo Router routes live under `src/app`. Do not create a second root app
 directory. Consult the authority documents above before implementation.

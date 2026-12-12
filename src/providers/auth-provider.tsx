@@ -75,6 +75,32 @@ export type ResendVerificationResult =
       retryAfterSeconds: number;
     };
 
+export type PasswordResetFailureCategory =
+  | 'rate-limited'
+  | 'network'
+  | 'unexpected';
+
+export type PasswordResetResult =
+  | { success: true }
+  | {
+      success: false;
+      category: PasswordResetFailureCategory;
+    };
+
+export type PasswordUpdateFailureCategory =
+  | 'password-policy'
+  | 'reauthentication-needed'
+  | 'not-authenticated'
+  | 'network'
+  | 'unexpected';
+
+export type PasswordUpdateResult =
+  | { success: true }
+  | {
+      success: false;
+      category: PasswordUpdateFailureCategory;
+    };
+
 export type AccountStatus =
   | 'signed-out'
   | 'checking'
@@ -84,7 +110,7 @@ export type AccountStatus =
   | 'error';
 
 export type AuthCallbackResult =
-  | { success: true }
+  | { success: true; isPasswordRecovery: boolean }
   | { success: false };
 
 export type ProfileSetupResult =
@@ -104,6 +130,7 @@ type AuthContextValue = {
   user: User | null;
   isInitializing: boolean;
   isAuthenticated: boolean;
+  isPasswordRecovery: boolean;
   initializationError: string | null;
   accountStatus: AccountStatus;
   accountStatusError: string | null;
@@ -113,6 +140,8 @@ type AuthContextValue = {
   clearLocalAuthSession: () => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
+  requestPasswordReset: (email: string) => Promise<PasswordResetResult>;
+  updatePassword: (password: string) => Promise<PasswordUpdateResult>;
   resendVerification: (
     email: string,
   ) => Promise<ResendVerificationResult>;
@@ -126,6 +155,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
   const [initializationError, setInitializationError] = useState<string | null>(
     null,
@@ -137,6 +167,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
   const [isDevelopmentBypass, setIsDevelopmentBypass] = useState(false);
   const sessionRef = useRef<Session | null>(null);
+  const isPasswordRecoveryRef = useRef(false);
   const resendCooldownRef = useRef<{
     email: string;
     retryAt: number;
@@ -165,7 +196,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         reportSignOutFailure(getAuthErrorDiagnostics(error));
       }
       sessionRef.current = null;
+      isPasswordRecoveryRef.current = false;
       setSession(null);
+      setIsPasswordRecovery(false);
       setAccountStatus('signed-out');
       setAccountStatusError(null);
       setInitializationError(null);
@@ -193,9 +226,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isActive) {
         return;
+      }
+
+      if (event === 'PASSWORD_RECOVERY') {
+        isPasswordRecoveryRef.current = true;
+        setIsPasswordRecovery(true);
+      } else if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
+        isPasswordRecoveryRef.current = false;
+        setIsPasswordRecovery(false);
       }
 
       receivedAuthEvent = true;
@@ -374,6 +415,60 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [],
   );
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<PasswordResetResult> => {
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: Linking.createURL('auth/callback'),
+        });
+
+        if (!error) {
+          return { success: true };
+        }
+
+        if (
+          isAuthApiError(error) &&
+          error.code === 'user_not_found'
+        ) {
+          return { success: true };
+        }
+
+        const category = classifyPasswordResetFailure(error);
+        reportAuthActionFailure('Password recovery request', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = classifyPasswordResetFailure(error);
+        reportAuthActionFailure('Password recovery request', category, error);
+        return { success: false, category };
+      }
+    },
+    [],
+  );
+
+  const updatePassword = useCallback(
+    async (password: string): Promise<PasswordUpdateResult> => {
+      if (!session) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      try {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (!error) {
+          return { success: true };
+        }
+
+        const category = classifyPasswordUpdateFailure(error);
+        reportAuthActionFailure('Password update', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = classifyPasswordUpdateFailure(error);
+        reportAuthActionFailure('Password update', category, error);
+        return { success: false, category };
+      }
+    },
+    [session],
+  );
+
   const resendVerification = useCallback(
     async (email: string): Promise<ResendVerificationResult> => {
       const currentTime = Date.now();
@@ -420,17 +515,58 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const completeAuthCallback = useCallback(
     async (url: string): Promise<AuthCallbackResult> => {
-      const tokens = getSessionTokens(url);
-      if (!tokens) {
-        return { success: false };
-      }
-
       try {
+        const callbackUrl = new URL(url);
+        const callbackType = getAuthCallbackType(callbackUrl);
+        const code = callbackUrl.searchParams.get('code');
+        if (code) {
+          const { data, error } =
+            await supabase.auth.exchangeCodeForSession(code);
+          if (error || !data.session) {
+            if (error) {
+              reportAuthActionFailure(
+                'Auth callback',
+                classifyGeneralAuthFailure(error),
+                error,
+              );
+            }
+            return { success: false };
+          }
+          const previousSession = sessionRef.current;
+          const identityChanged =
+            previousSession?.user.id !== data.session.user.id ||
+            previousSession?.user.email_confirmed_at !==
+              data.session.user.email_confirmed_at;
+          sessionRef.current = data.session;
+          setSession(data.session);
+          if (identityChanged) {
+            setAccountStatus(getInitialAccountStatus(data.session));
+            setAccountStatusError(null);
+          }
+
+          if (
+            callbackType === 'recovery' ||
+            isPasswordRecoveryRef.current
+          ) {
+            isPasswordRecoveryRef.current = true;
+            setIsPasswordRecovery(true);
+          }
+          return {
+            success: true,
+            isPasswordRecovery: isPasswordRecoveryRef.current,
+          };
+        }
+
+        const tokens = getSessionTokens(url);
+        if (!tokens) {
+          return { success: false };
+        }
+
         const { data, error } = await supabase.auth.setSession(tokens);
         if (error || !data.session) {
           if (error) {
             reportAuthActionFailure(
-              'Email verification callback',
+              'Auth callback',
               classifyGeneralAuthFailure(error),
               error,
             );
@@ -449,10 +585,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
           setAccountStatus(getInitialAccountStatus(data.session));
           setAccountStatusError(null);
         }
-        return { success: true };
+        if (callbackType === 'recovery') {
+          isPasswordRecoveryRef.current = true;
+          setIsPasswordRecovery(true);
+        }
+        return {
+          success: true,
+          isPasswordRecovery: isPasswordRecoveryRef.current,
+        };
       } catch (error) {
         reportAuthActionFailure(
-          'Email verification callback',
+          'Auth callback',
           classifyGeneralAuthFailure(error),
           error,
         );
@@ -598,6 +741,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       user: session?.user ?? null,
       isInitializing,
       isAuthenticated: session !== null,
+      isPasswordRecovery,
       initializationError,
       accountStatus,
       accountStatusError,
@@ -607,6 +751,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       clearLocalAuthSession,
       signIn,
       signUp,
+      requestPasswordReset,
+      updatePassword,
       resendVerification,
       completeAuthCallback,
       completeProfileSetup,
@@ -622,14 +768,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeProfileSetup,
       enterDevelopmentBypass,
       initializationError,
+      isPasswordRecovery,
       isDevelopmentBypass,
       isInitializing,
       refreshAccountStatus,
+      requestPasswordReset,
       resendVerification,
       session,
       signIn,
       signUp,
       signOut,
+      updatePassword,
     ],
   );
 
@@ -697,6 +846,44 @@ function classifySignUpFailure(error: unknown): SignUpFailureCategory {
 function classifyGeneralAuthFailure(
   error: unknown,
 ): 'network' | 'unexpected' {
+  return isAuthRetryableFetchError(error) ||
+    (isAuthError(error) && (error.status ?? 0) >= 500)
+    ? 'network'
+    : 'unexpected';
+}
+
+function classifyPasswordResetFailure(
+  error: unknown,
+): PasswordResetFailureCategory {
+  if (
+    isAuthApiError(error) &&
+    (error.status === 429 ||
+      error.code === 'over_email_send_rate_limit' ||
+      error.code === 'over_request_rate_limit')
+  ) {
+    return 'rate-limited';
+  }
+  return isAuthRetryableFetchError(error) ||
+    (isAuthError(error) && (error.status ?? 0) >= 500)
+    ? 'network'
+    : 'unexpected';
+}
+
+function classifyPasswordUpdateFailure(
+  error: unknown,
+): PasswordUpdateFailureCategory {
+  if (isAuthApiError(error) && error.code === 'reauthentication_needed') {
+    return 'reauthentication-needed';
+  }
+  if (
+    isAuthApiError(error) &&
+    (error.code === 'weak_password' || error.code === 'password_too_short')
+  ) {
+    return 'password-policy';
+  }
+  if (isInvalidAuthSessionError(error)) {
+    return 'not-authenticated';
+  }
   return isAuthRetryableFetchError(error) ||
     (isAuthError(error) && (error.status ?? 0) >= 500)
     ? 'network'
@@ -794,6 +981,11 @@ function getSessionTokens(url: string) {
   } catch {
     return null;
   }
+}
+
+function getAuthCallbackType(url: URL) {
+  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+  return url.searchParams.get('type') ?? hashParams.get('type');
 }
 
 function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {

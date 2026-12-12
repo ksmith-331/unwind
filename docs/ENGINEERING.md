@@ -182,6 +182,25 @@ validate the complete callback flow: open the verification link, UnWind opens,
 the `/auth/callback` route handles the session, and the user reaches New User
 Setup.
 
+Forgot Password calls `supabase.auth.resetPasswordForEmail()` with the same
+callback URL and always uses neutral success wording. Supabase completes the
+recovery-link action before redirecting. The callback recognizes the SDK's
+`PASSWORD_RECOVERY` event (and the current callback's `type=recovery` marker)
+separately from signup verification, then routes to `/new-password` without
+using profile completeness to choose the next screen. New Password calls
+`supabase.auth.updateUser({ password })`; after success, the local recovery
+session is ended and the user returns to Sign In. During Expo Go testing,
+opening a recovery link may require returning to UnWind manually if the
+account action succeeds but Expo Go does not reopen. Installed development-
+build callback validation for recovery remains deferred.
+
+Settings -> Account -> Security opens the Change Password screen, which also
+uses `supabase.auth.updateUser({ password })`. A successful authenticated
+password change preserves the current Supabase session. Password requirements
+remain enforced by Supabase Auth; the client requires only a password and a
+matching confirmation. Reauthentication-required responses are surfaced
+without a client-side workaround.
+
 Custom Gmail SMTP is configured only in hosted UnWind-Dev. Its App Password
 must never appear in source code, environment files, documentation, or chat.
 No hosted Auth redirect or SMTP configuration is changed by this
@@ -247,11 +266,11 @@ Supabase Auth. It skips profile-completeness routing but never represents a
 Supabase Session, authorizes data access, or calls the profile-setup RPC. With a
 real Session, Log Out uses the provider's real `signOut()` action instead.
 
-Welcome, Register, Verify Email, and New User Setup are wired to the real
-Auth/account-setup flow. Forgot Password remains a placeholder. Real
-email/password Sign In and Sign Out remain functional. Password recovery,
-profile editing, and application data loading are deferred. Auth screens must
-not own or simulate session state. The DEV bypass is temporary and remains
+Welcome, Register, Verify Email, Forgot Password, New Password, and New User
+Setup are wired to the real Auth/account-setup flow. Real email/password Sign
+In, Sign Out, password recovery, and authenticated password change are
+implemented. Profile editing and application data loading remain deferred.
+Auth screens must not own or simulate session state. The DEV bypass is temporary and remains
 separate from real authentication and database authorization.
 
 Expo Go and development builds do not fully reproduce the native splash screen;

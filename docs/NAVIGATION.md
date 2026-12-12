@@ -21,8 +21,16 @@ This document is authoritative for route hierarchy and navigation behavior.
   establishes the real session and `/` routes to setup or Landing based on the
   caller's profile. `/new-user-setup` completes the profile through the
   account-setup RPC and returns to `/` for centralized routing.
+- Forgot Password requests a recovery email with neutral success messaging.
+  Recovery links return through `/auth/callback`; a Supabase password-recovery
+  event routes to `/new-password`, bypassing Landing and profile setup until
+  the password is updated. The recovery session is then cleared and the user
+  returns to Sign In. Expo Go may require a manual return to UnWind after the
+  browser completes the recovery-link action; installed development-build
+  callback validation remains deferred.
 - Public auth routes are protected from authenticated users, except for the
-  transitional Verify Email, New User Setup, and `/auth/callback` routes.
+  transitional Verify Email, New User Setup, New Password, and
+  `/auth/callback` routes.
   `/new-user-setup` is limited to verified users whose profile is missing.
   Authenticated app routes are protected until profile completeness is known
   and the profile exists; direct signed-out route attempts resolve through `/`
@@ -104,6 +112,10 @@ Supabase Sign Out succeeds, the AuthProvider session change disables
 authenticated routes; the root index resolves to Welcome. When only the
 `__DEV__` bypass is active, Log Out clears that in-memory bypass without
 calling Supabase Sign Out.
+
+Settings -> Account -> Security opens `/profile/security`, where an
+authenticated user can change their password without ending the current
+session.
 
 ## Detail and workspace exceptions
 

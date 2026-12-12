@@ -21,14 +21,13 @@ export default function SignInRoute() {
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSessionNoticeDismissed, setIsSessionNoticeDismissed] =
+  const [isNoticeDismissed, setIsNoticeDismissed] =
     useState(false);
   const isSubmittingRef = useRef(false);
   const { signIn } = useAuth();
-  const sessionNotice =
-    noticeParam === 'session-invalid' && !isSessionNoticeDismissed
-      ? 'Your session is no longer valid. Please sign in again.'
-      : null;
+  const noticeMessage = isNoticeDismissed
+    ? null
+    : getSignInNotice(noticeParam);
 
   const handleSignIn = useCallback(async () => {
     if (isSubmittingRef.current) {
@@ -88,7 +87,7 @@ export default function SignInRoute() {
           onChangeText={(value) => {
             setEmail(value);
             setErrorMessage(null);
-            setIsSessionNoticeDismissed(true);
+            setIsNoticeDismissed(true);
           }}
           textContentType="emailAddress"
           value={email}
@@ -100,7 +99,7 @@ export default function SignInRoute() {
           onChangeText={(value) => {
             setPassword(value);
             setErrorMessage(null);
-            setIsSessionNoticeDismissed(true);
+            setIsNoticeDismissed(true);
           }}
           onSubmitEditing={() => {
             void handleSignIn();
@@ -113,14 +112,14 @@ export default function SignInRoute() {
       </View>
 
       <View style={styles.errorSlot}>
-        {errorMessage || sessionNotice ? (
+        {errorMessage || noticeMessage ? (
           <AppText
             accessibilityLiveRegion="polite"
-            accessibilityRole={errorMessage ? 'alert' : 'status'}
+            accessibilityRole={errorMessage ? 'alert' : undefined}
             color={errorMessage ? 'primaryAction' : 'primaryText'}
             style={styles.errorText}
             variant="bodySmall">
-            {errorMessage ?? sessionNotice}
+            {errorMessage ?? noticeMessage}
           </AppText>
         ) : null}
       </View>
@@ -160,6 +159,17 @@ function getSignInErrorMessage(category: SignInFailureCategory) {
       return 'Unable to connect. Check your connection and try again.';
     default:
       return 'Sign In could not be completed. Please try again.';
+  }
+}
+
+function getSignInNotice(notice: string | undefined) {
+  switch (notice) {
+    case 'session-invalid':
+      return 'Your session is no longer valid. Please sign in again.';
+    case 'password-updated':
+      return 'Your password has been updated. Sign in with your new password.';
+    default:
+      return null;
   }
 }
 

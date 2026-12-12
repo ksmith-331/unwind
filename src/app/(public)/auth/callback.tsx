@@ -11,10 +11,11 @@ import { theme } from '@/theme';
 
 export default function AuthCallbackRoute() {
   const url = Linking.useURL();
-  const { accountStatus, completeAuthCallback } = useAuth();
+  const { accountStatus, completeAuthCallback, isPasswordRecovery } = useAuth();
   const [callbackState, setCallbackState] = useState<
     'processing' | 'complete' | 'error'
   >('processing');
+  const [isRecoveryCallback, setIsRecoveryCallback] = useState(false);
   const processedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -24,10 +25,21 @@ export default function AuthCallbackRoute() {
 
     processedUrlRef.current = url;
     setCallbackState('processing');
+    setIsRecoveryCallback(false);
     void completeAuthCallback(url).then((result) => {
       setCallbackState(result.success ? 'complete' : 'error');
+      setIsRecoveryCallback(
+        result.success && result.isPasswordRecovery,
+      );
     });
   }, [completeAuthCallback, url]);
+
+  if (
+    callbackState === 'complete' &&
+    (isRecoveryCallback || isPasswordRecovery)
+  ) {
+    return <Redirect href="../new-password" />;
+  }
 
   if (
     callbackState === 'complete' &&
@@ -41,15 +53,16 @@ export default function AuthCallbackRoute() {
     return (
       <AuthFormLayout
         showBackButton={false}
-        title="verification link unavailable">
+        title="account link unavailable">
         <View style={styles.content}>
           <AppText color="primaryText" style={styles.message} variant="body">
-            This verification link could not be completed. It may have expired.
+            This account link could not be completed. It may have expired.
+            Return to Sign In and request a new link.
           </AppText>
           <AuthTextLink
-            label="Return to Verify Email"
+            label="Return to Sign In"
             onPress={() => {
-              router.replace('/verify-email');
+              router.replace('/sign-in');
             }}
           />
         </View>

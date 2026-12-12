@@ -9,6 +9,7 @@ export default function AppLayout() {
       }}>
       <Stack.Screen name="landing" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="profile/security" />
       <Stack.Screen name="profile/settings" />
     </Stack>
   );
