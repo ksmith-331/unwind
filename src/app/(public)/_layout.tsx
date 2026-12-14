@@ -2,9 +2,40 @@ import { Stack, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthDecorations } from '@/components/auth-background';
+import { useAuth } from '@/providers/auth-provider';
+import { isAuthCallbackRoute } from '@/utils/auth-route-access';
 
 export default function PublicLayout() {
   const pathname = usePathname();
+  const {
+    accountStatus,
+    isAuthenticated,
+    isCallbackProcessing,
+    isDevelopmentBypass,
+    isPasswordRecovery,
+  } = useAuth();
+  const isSignedOut = !isAuthenticated && !isDevelopmentBypass;
+  const isEmailUnverified =
+    isAuthenticated && accountStatus === 'email-unverified';
+  const isProfileSetupRequired =
+    isAuthenticated &&
+    accountStatus === 'setup-required' &&
+    !isPasswordRecovery;
+  const isRecoveryFlow = isAuthenticated && isPasswordRecovery;
+  const isCallbackActive = isAuthCallbackRoute(pathname);
+  const isCompleteAccount =
+    isAuthenticated && accountStatus === 'ready' && !isPasswordRecovery;
+  const fallbackRoute = isCallbackProcessing || isCallbackActive
+    ? 'auth/callback'
+    : isRecoveryFlow
+      ? 'new-password'
+      : isProfileSetupRequired
+        ? 'new-user-setup'
+        : isEmailUnverified
+          ? 'verify-email'
+          : isCompleteAccount
+            ? 'index'
+            : 'welcome';
   const decorationVariant =
     pathname === '/welcome'
       ? 'welcome'
@@ -20,14 +51,39 @@ export default function PublicLayout() {
           contentStyle: { backgroundColor: 'transparent' },
           headerShown: false,
         }}>
-        <Stack.Screen name="welcome" />
-        <Stack.Screen name="sign-in" />
-        <Stack.Screen name="register" />
-        <Stack.Screen name="forgot-password" />
-        <Stack.Screen name="new-password" />
-        <Stack.Screen name="verify-email" />
-        <Stack.Screen name="new-user-setup" />
-        <Stack.Screen name="auth/callback" />
+        <Stack.Protected guard={isSignedOut} redirectTo={fallbackRoute}>
+          <Stack.Screen name="welcome" />
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="register" />
+          <Stack.Screen name="forgot-password" />
+        </Stack.Protected>
+        <Stack.Protected
+          guard={isSignedOut || isEmailUnverified}
+          redirectTo={fallbackRoute}>
+          <Stack.Screen name="verify-email" />
+        </Stack.Protected>
+        <Stack.Protected
+          guard={isProfileSetupRequired}
+          redirectTo={fallbackRoute}>
+          <Stack.Screen name="new-user-setup" />
+        </Stack.Protected>
+        <Stack.Protected
+          guard={isRecoveryFlow}
+          redirectTo={fallbackRoute}>
+          <Stack.Screen name="new-password" />
+        </Stack.Protected>
+        <Stack.Protected
+          guard={
+            isSignedOut ||
+            isEmailUnverified ||
+            isProfileSetupRequired ||
+            isRecoveryFlow ||
+            isCallbackActive ||
+            isCallbackProcessing
+          }
+          redirectTo={fallbackRoute}>
+          <Stack.Screen name="auth/callback" />
+        </Stack.Protected>
       </Stack>
     </View>
   );

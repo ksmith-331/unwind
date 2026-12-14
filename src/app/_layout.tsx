@@ -1,6 +1,12 @@
 import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold } from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
+import {
+  DefaultTheme,
+  router,
+  Stack,
+  ThemeProvider,
+  usePathname,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +16,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { manropeFontFamilies } from '@/components/app-text';
 import { WovenBackground } from '@/components/woven-background';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
-import { isTransitionalPublicRoute } from '@/utils/auth-route-access';
+import { isAuthCallbackRoute } from '@/utils/auth-route-access';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -45,15 +51,28 @@ function RootLayoutContent({
     isAuthenticated,
     isDevelopmentBypass,
     isInitializing,
+    isPasswordRecovery,
+    isCallbackProcessing,
+    isSigningOut,
+    signOutRevision,
   } = useAuth();
-  const isAccountStatusLoading =
-    isAuthenticated && accountStatus === 'checking';
+  const handledSignOutRevisionRef = useRef(signOutRevision);
+
+  // Single owner of post-logout navigation, run after signed-out state commits.
+  useEffect(() => {
+    if (handledSignOutRevisionRef.current === signOutRevision) {
+      return;
+    }
+    handledSignOutRevisionRef.current = signOutRevision;
+    if (!isAuthenticated && !isDevelopmentBypass && !isSigningOut) {
+      router.replace('/welcome');
+    }
+  }, [isAuthenticated, isDevelopmentBypass, isSigningOut, signOutRevision]);
 
   useEffect(() => {
     if (
       (fontsLoaded || fontError) &&
       !isInitializing &&
-      !isAccountStatusLoading &&
       !hasHiddenSplash
     ) {
       void SplashScreen.hideAsync();
@@ -63,15 +82,10 @@ function RootLayoutContent({
     fontError,
     fontsLoaded,
     hasHiddenSplash,
-    isAccountStatusLoading,
     isInitializing,
   ]);
 
-  if (
-    (!fontsLoaded && !fontError) ||
-    isInitializing ||
-    (isAccountStatusLoading && !hasHiddenSplash)
-  ) {
+  if ((!fontsLoaded && !fontError) || isInitializing) {
     return null;
   }
 
@@ -97,10 +111,18 @@ function RootLayoutContent({
   }
 
   const canAccessAuthenticatedRoutes =
-    (isAuthenticated && accountStatus === 'ready') || isDevelopmentBypass;
+    isSigningOut ||
+    isDevelopmentBypass ||
+    (isAuthenticated && accountStatus === 'ready' && !isPasswordRecovery);
   const canAccessPublicRoutes =
-    (!isAuthenticated && !isDevelopmentBypass) ||
-    isTransitionalPublicRoute(pathname);
+    !isSigningOut &&
+    !isDevelopmentBypass &&
+    (!isAuthenticated ||
+      accountStatus === 'email-unverified' ||
+      accountStatus === 'setup-required' ||
+      isPasswordRecovery ||
+      isCallbackProcessing ||
+      isAuthCallbackRoute(pathname));
 
   return (
     <SafeAreaProvider>
@@ -115,10 +137,13 @@ function RootLayoutContent({
             }}>
             <Stack.Screen name="index" />
             <Stack.Protected
-              guard={canAccessPublicRoutes}>
+              guard={canAccessPublicRoutes}
+              redirectTo="index">
               <Stack.Screen name="(public)" />
             </Stack.Protected>
-            <Stack.Protected guard={canAccessAuthenticatedRoutes}>
+            <Stack.Protected
+              guard={canAccessAuthenticatedRoutes}
+              redirectTo="index">
               <Stack.Screen name="(app)" />
               <Stack.Screen
                 name="pattern/[patternId]"

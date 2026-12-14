@@ -110,8 +110,11 @@ export type AccountStatus =
   | 'error';
 
 export type AuthCallbackResult =
-  | { success: true; isPasswordRecovery: boolean }
-  | { success: false };
+  | { status: 'signup-verified' }
+  | { status: 'password-recovery-ready' }
+  | { status: 'failure' };
+
+export type AuthCallbackIntent = 'signup' | 'recovery' | 'unknown';
 
 export type ProfileSetupResult =
   | { success: true }
@@ -130,7 +133,10 @@ type AuthContextValue = {
   user: User | null;
   isInitializing: boolean;
   isAuthenticated: boolean;
+  isCallbackProcessing: boolean;
+  isSigningOut: boolean;
   isPasswordRecovery: boolean;
+  signOutRevision: number;
   initializationError: string | null;
   accountStatus: AccountStatus;
   accountStatusError: string | null;
@@ -156,6 +162,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [isCallbackProcessing, setIsCallbackProcessing] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutRevision, setSignOutRevision] = useState(0);
   const [isInitializing, setIsInitializing] = useState(true);
   const [initializationError, setInitializationError] = useState<string | null>(
     null,
@@ -168,6 +177,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isDevelopmentBypass, setIsDevelopmentBypass] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   const isPasswordRecoveryRef = useRef(false);
+  const isCallbackProcessingRef = useRef(false);
+  const callbackGenerationRef = useRef(0);
+  const callbackResolvedUserIdRef = useRef<string | null>(null);
   const resendCooldownRef = useRef<{
     email: string;
     retryAt: number;
@@ -175,6 +187,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const clearLocalAuthSession = useCallback(async () => {
     resendCooldownRef.current = null;
+    isCallbackProcessingRef.current = false;
+    callbackGenerationRef.current += 1;
+    callbackResolvedUserIdRef.current = null;
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       const {
@@ -199,6 +214,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isPasswordRecoveryRef.current = false;
       setSession(null);
       setIsPasswordRecovery(false);
+      setIsCallbackProcessing(false);
+      setIsSigningOut(false);
       setAccountStatus('signed-out');
       setAccountStatusError(null);
       setInitializationError(null);
@@ -231,12 +248,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return;
       }
 
+      if (__DEV__) {
+        console.info('Supabase Auth event', {
+          eventName: event,
+          sessionPresent: Boolean(nextSession),
+        });
+      }
+
       if (event === 'PASSWORD_RECOVERY') {
         isPasswordRecoveryRef.current = true;
         setIsPasswordRecovery(true);
       } else if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
         isPasswordRecoveryRef.current = false;
         setIsPasswordRecovery(false);
+      }
+
+      if (event === 'SIGNED_OUT') {
+        isCallbackProcessingRef.current = false;
+        callbackGenerationRef.current += 1;
+        callbackResolvedUserIdRef.current = null;
+        setIsCallbackProcessing(false);
+        setIsDevelopmentBypass(false);
       }
 
       receivedAuthEvent = true;
@@ -315,6 +347,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       return;
     }
 
+    if (callbackResolvedUserIdRef.current === sessionUserId) {
+      callbackResolvedUserIdRef.current = null;
+      return;
+    }
+
+    if (isPasswordRecovery || isCallbackProcessingRef.current) {
+      return;
+    }
+
     let isActive = true;
     setAccountStatus('checking');
     setAccountStatusError(null);
@@ -350,7 +391,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => {
       isActive = false;
     };
-  }, [clearLocalAuthSession, emailConfirmedAt, sessionUserId]);
+  }, [
+    clearLocalAuthSession,
+    emailConfirmedAt,
+    isPasswordRecovery,
+    sessionUserId,
+  ]);
 
   const enterDevelopmentBypass = useCallback(() => {
     if (__DEV__) {
@@ -361,6 +407,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const clearDevelopmentBypass = useCallback(() => {
     if (__DEV__ && !session) {
       setIsDevelopmentBypass(false);
+      setSignOutRevision((revision) => revision + 1);
     }
   }, [session]);
 
@@ -513,96 +560,129 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [],
   );
 
+  const resolveAccountStatusForUser = useCallback(
+    async (userId: string): Promise<AccountStatus> => {
+      setAccountStatus('checking');
+      setAccountStatusError(null);
+      try {
+        const result = await loadAccountStatus(userId);
+        if (sessionRef.current?.user.id !== userId) {
+          return sessionRef.current ? 'checking' : 'signed-out';
+        }
+
+        if (result.kind === 'invalid-session') {
+          const cleared = await clearLocalAuthSession();
+          if (!cleared) {
+            setAccountStatus('error');
+            setAccountStatusError(invalidSessionError);
+            return 'error';
+          }
+          return 'signed-out';
+        }
+
+        setAccountStatus(result.status);
+        return result.status;
+      } catch (error) {
+        if (sessionRef.current?.user.id !== userId) {
+          return sessionRef.current ? 'checking' : 'signed-out';
+        }
+        setAccountStatus('error');
+        setAccountStatusError(profileStatusError);
+        reportProfileStatusFailure(error);
+        return 'error';
+      }
+    },
+    [clearLocalAuthSession],
+  );
+
   const completeAuthCallback = useCallback(
     async (url: string): Promise<AuthCallbackResult> => {
+      const callbackGeneration = ++callbackGenerationRef.current;
+      isCallbackProcessingRef.current = true;
+      setIsCallbackProcessing(true);
+
       try {
-        const callbackUrl = new URL(url);
-        const callbackType = getAuthCallbackType(callbackUrl);
-        const code = callbackUrl.searchParams.get('code');
-        if (code) {
-          const { data, error } =
-            await supabase.auth.exchangeCodeForSession(code);
-          if (error || !data.session) {
-            if (error) {
-              reportAuthActionFailure(
-                'Auth callback',
-                classifyGeneralAuthFailure(error),
-                error,
-              );
-            }
-            return { success: false };
-          }
-          const previousSession = sessionRef.current;
-          const identityChanged =
-            previousSession?.user.id !== data.session.user.id ||
-            previousSession?.user.email_confirmed_at !==
-              data.session.user.email_confirmed_at;
-          sessionRef.current = data.session;
-          setSession(data.session);
-          if (identityChanged) {
-            setAccountStatus(getInitialAccountStatus(data.session));
-            setAccountStatusError(null);
-          }
-
-          if (
-            callbackType === 'recovery' ||
-            isPasswordRecoveryRef.current
-          ) {
-            isPasswordRecoveryRef.current = true;
-            setIsPasswordRecovery(true);
-          }
-          return {
-            success: true,
-            isPasswordRecovery: isPasswordRecoveryRef.current,
-          };
+        const parameters = getAuthCallbackParameters(url);
+        const callbackIntent = classifyAuthCallbackIntent(parameters);
+        reportAuthCallback('start', {
+          callbackType: callbackIntent,
+          hasAccessToken: Boolean(parameters.accessToken),
+          hasRefreshToken: Boolean(parameters.refreshToken),
+        });
+        if (
+          callbackIntent === 'unknown' ||
+          !parameters.accessToken ||
+          !parameters.refreshToken
+        ) {
+          reportAuthCallback('destination', { destination: 'failure' });
+          return { status: 'failure' };
         }
 
-        const tokens = getSessionTokens(url);
-        if (!tokens) {
-          return { success: false };
+        reportAuthCallback('setSession started', {});
+        const { data, error } = await supabase.auth.setSession({
+          access_token: parameters.accessToken,
+          refresh_token: parameters.refreshToken,
+        });
+        const callbackSession = data.session;
+        reportAuthCallback(
+          error || !callbackSession
+            ? 'setSession failed'
+            : 'setSession succeeded',
+          { sessionPresent: Boolean(callbackSession) },
+        );
+        if (error) {
+          reportAuthActionFailure(
+            'Auth callback',
+            classifyGeneralAuthFailure(error),
+            error,
+          );
+        }
+        if (
+          error ||
+          !callbackSession ||
+          callbackGeneration !== callbackGenerationRef.current
+        ) {
+          return { status: 'failure' };
         }
 
-        const { data, error } = await supabase.auth.setSession(tokens);
-        if (error || !data.session) {
-          if (error) {
-            reportAuthActionFailure(
-              'Auth callback',
-              classifyGeneralAuthFailure(error),
-              error,
-            );
-          }
-          return { success: false };
-        }
-
-        const previousSession = sessionRef.current;
-        const identityChanged =
-          previousSession?.user.id !== data.session.user.id ||
-          previousSession?.user.email_confirmed_at !==
-            data.session.user.email_confirmed_at;
-        sessionRef.current = data.session;
-        setSession(data.session);
-        if (identityChanged) {
-          setAccountStatus(getInitialAccountStatus(data.session));
-          setAccountStatusError(null);
-        }
-        if (callbackType === 'recovery') {
+        if (callbackIntent === 'recovery') {
+          sessionRef.current = callbackSession;
+          setSession(callbackSession);
+          setIsDevelopmentBypass(false);
           isPasswordRecoveryRef.current = true;
           setIsPasswordRecovery(true);
+          reportAuthCallback('destination', { destination: 'new-password' });
+          return { status: 'password-recovery-ready' };
         }
-        return {
-          success: true,
-          isPasswordRecovery: isPasswordRecoveryRef.current,
-        };
+
+        if (!callbackSession.user.email_confirmed_at) {
+          await clearLocalAuthSession();
+          reportAuthCallback('destination', { destination: 'failure' });
+          return { status: 'failure' };
+        }
+
+        // The verification session is temporary; Sign In decides what's next.
+        if (!(await clearLocalAuthSession())) {
+          return { status: 'failure' };
+        }
+        reportAuthCallback('destination', { destination: 'account-verified' });
+        return { status: 'signup-verified' };
       } catch (error) {
         reportAuthActionFailure(
           'Auth callback',
           classifyGeneralAuthFailure(error),
           error,
         );
-        return { success: false };
+        reportAuthCallback('destination', { destination: 'failure' });
+        return { status: 'failure' };
+      } finally {
+        if (callbackGeneration === callbackGenerationRef.current) {
+          isCallbackProcessingRef.current = false;
+          setIsCallbackProcessing(false);
+        }
       }
     },
-    [],
+    [clearLocalAuthSession],
   );
 
   const refreshAccountStatus =
@@ -613,33 +693,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return 'signed-out';
       }
 
-      setAccountStatus('checking');
-      setAccountStatusError(null);
-      try {
-        const result = await loadAccountStatus(session.user.id);
-        if (sessionRef.current?.user.id !== session.user.id) {
-          return sessionRef.current ? 'checking' : 'signed-out';
-        }
-
-        if (result.kind === 'invalid-session') {
-          const cleared = await clearLocalAuthSession();
-          if (cleared) {
-            return 'signed-out';
-          }
-          setAccountStatus('error');
-          setAccountStatusError(invalidSessionError);
-          return 'error';
-        }
-
-        setAccountStatus(result.status);
-        return result.status;
-      } catch (error) {
-        setAccountStatus('error');
-        setAccountStatusError(profileStatusError);
-        reportProfileStatusFailure(error);
-        return 'error';
-      }
-    }, [clearLocalAuthSession, session]);
+      return resolveAccountStatusForUser(session.user.id);
+    }, [resolveAccountStatusForUser, session]);
 
   const completeProfileSetup = useCallback(
     async (username: string): Promise<ProfileSetupResult> => {
@@ -711,22 +766,40 @@ export function AuthProvider({ children }: PropsWithChildren) {
       return { success: false, reason: 'no-session' };
     }
 
+    setIsSigningOut(true);
     try {
       const { error } = await supabase.auth.signOut();
-      if (!error) {
-        return { success: true };
+      if (error) {
+        const diagnostics = getAuthErrorDiagnostics(error);
+        reportSignOutFailure(diagnostics);
+        setIsSigningOut(false);
+        return {
+          success: false,
+          reason: 'sign-out-failed',
+          diagnostics,
+        };
       }
 
-      const diagnostics = getAuthErrorDiagnostics(error);
-      reportSignOutFailure(diagnostics);
-      return {
-        success: false,
-        reason: 'sign-out-failed',
-        diagnostics,
-      };
+      sessionRef.current = null;
+      isPasswordRecoveryRef.current = false;
+      isCallbackProcessingRef.current = false;
+      callbackGenerationRef.current += 1;
+      callbackResolvedUserIdRef.current = null;
+      resendCooldownRef.current = null;
+      setSession(null);
+      setIsPasswordRecovery(false);
+      setIsCallbackProcessing(false);
+      setAccountStatus('signed-out');
+      setAccountStatusError(null);
+      setInitializationError(null);
+      setIsDevelopmentBypass(false);
+      setIsSigningOut(false);
+      setSignOutRevision((revision) => revision + 1);
+      return { success: true };
     } catch (error) {
       const diagnostics = getAuthErrorDiagnostics(error);
       reportSignOutFailure(diagnostics);
+      setIsSigningOut(false);
       return {
         success: false,
         reason: 'sign-out-failed',
@@ -741,7 +814,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       user: session?.user ?? null,
       isInitializing,
       isAuthenticated: session !== null,
+      isCallbackProcessing,
+      isSigningOut,
       isPasswordRecovery,
+      signOutRevision,
       initializationError,
       accountStatus,
       accountStatusError,
@@ -762,13 +838,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [
       accountStatus,
       accountStatusError,
+      signOutRevision,
       clearDevelopmentBypass,
       clearLocalAuthSession,
       completeAuthCallback,
       completeProfileSetup,
       enterDevelopmentBypass,
       initializationError,
+      isCallbackProcessing,
       isPasswordRecovery,
+      isSigningOut,
       isDevelopmentBypass,
       isInitializing,
       refreshAccountStatus,
@@ -965,27 +1044,57 @@ async function profileExists(userId: string) {
   return data !== null;
 }
 
-function getSessionTokens(url: string) {
-  try {
-    const parsedUrl = new URL(url);
-    const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''));
-    const accessToken =
-      hashParams.get('access_token') ?? parsedUrl.searchParams.get('access_token');
-    const refreshToken =
-      hashParams.get('refresh_token') ??
-      parsedUrl.searchParams.get('refresh_token');
+type AuthCallbackParameters = {
+  type: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+};
 
-    return accessToken && refreshToken
-      ? { access_token: accessToken, refresh_token: refreshToken }
-      : null;
-  } catch {
+// Parsed by hand: React Native's URL does not reliably expose fragments for
+// custom-scheme URLs, and Supabase returns these callbacks in the fragment.
+function getAuthCallbackParameters(url: string): AuthCallbackParameters {
+  const hashIndex = url.indexOf('#');
+  const beforeHash = hashIndex < 0 ? url : url.slice(0, hashIndex);
+  const queryIndex = beforeHash.indexOf('?');
+  const sources = [
+    hashIndex < 0 ? '' : url.slice(hashIndex + 1),
+    queryIndex < 0 ? '' : beforeHash.slice(queryIndex + 1),
+  ];
+  const getParameter = (name: string) => {
+    for (const source of sources) {
+      for (const pair of source.split('&')) {
+        const equals = pair.indexOf('=');
+        if (equals < 0 || pair.slice(0, equals) !== name) {
+          continue;
+        }
+        try {
+          return decodeURIComponent(pair.slice(equals + 1).replace(/\+/g, ' '));
+        } catch {
+          return null;
+        }
+      }
+    }
     return null;
-  }
+  };
+
+  return {
+    type: getParameter('type'),
+    accessToken: getParameter('access_token'),
+    refreshToken: getParameter('refresh_token'),
+  };
 }
 
-function getAuthCallbackType(url: URL) {
-  const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
-  return url.searchParams.get('type') ?? hashParams.get('type');
+function classifyAuthCallbackIntent(
+  parameters: AuthCallbackParameters,
+): AuthCallbackIntent {
+  const type = parameters.type?.trim().toLowerCase();
+  return type === 'signup' || type === 'recovery' ? type : 'unknown';
+}
+
+export function getAuthCallbackIntent(url: string | null): AuthCallbackIntent {
+  return url
+    ? classifyAuthCallbackIntent(getAuthCallbackParameters(url))
+    : 'unknown';
 }
 
 function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {
@@ -1055,5 +1164,11 @@ function reportProfileSetupFailure(code: string | null) {
 function reportSignOutFailure(diagnostics: AuthErrorDiagnostics) {
   if (__DEV__) {
     console.warn('Supabase Sign Out failed', diagnostics);
+  }
+}
+
+function reportAuthCallback(step: string, details: Record<string, unknown>) {
+  if (__DEV__) {
+    console.info('Supabase auth callback', { step, ...details });
   }
 }

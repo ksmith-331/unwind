@@ -13,6 +13,7 @@ export default function IndexRoute() {
     isAuthenticated,
     isDevelopmentBypass,
     isInitializing,
+    isCallbackProcessing,
     isPasswordRecovery,
     refreshAccountStatus,
     user,
@@ -20,6 +21,10 @@ export default function IndexRoute() {
 
   if (isInitializing) {
     return null;
+  }
+
+  if (isCallbackProcessing) {
+    return <Redirect href="/auth/callback" />;
   }
 
   if (isPasswordRecovery) {

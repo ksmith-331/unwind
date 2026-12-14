@@ -1,22 +1,18 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AuthFormLayout, authFormStyles } from '@/components/auth-form-layout';
-import { AuthTextField } from '@/components/auth-text-field';
 import { useAuth } from '@/providers/auth-provider';
-import { theme } from '@/theme';
 
 export default function SecurityRoute() {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
-  const { isAuthenticated, isDevelopmentBypass, updatePassword } = useAuth();
+  const { isAuthenticated, isDevelopmentBypass, requestPasswordReset, signOut, user } =
+    useAuth();
 
   if (!isAuthenticated || isDevelopmentBypass) {
     return (
@@ -31,107 +27,88 @@ export default function SecurityRoute() {
     );
   }
 
-  const handleSubmit = async () => {
+  const handleSignOutAfterReset = async () => {
+    const result = await signOut();
+    if (!result.success) {
+      setErrorMessage(
+        'The reset email was sent, but we could not sign you out. Please log out from Settings.',
+      );
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSend = async () => {
     if (isSubmittingRef.current) {
       return;
     }
-    if (!password) {
-      setErrorMessage('Enter a new password.');
-      setStatusMessage(null);
-      return;
-    }
-    if (!confirmPassword) {
-      setErrorMessage('Confirm your new password.');
-      setStatusMessage(null);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match.');
-      setStatusMessage(null);
+
+    const email = user?.email?.trim().toLowerCase();
+    if (!email) {
+      setErrorMessage(
+        'We could not find an email address for this account. Please try again later.',
+      );
       return;
     }
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
-    setStatusMessage(null);
 
-    try {
-      const result = await updatePassword(password);
-      if (!result.success) {
-        setErrorMessage(getPasswordUpdateErrorMessage(result.category));
-        return;
-      }
-
-      setPassword('');
-      setConfirmPassword('');
-      setStatusMessage('Your password has been updated.');
-    } finally {
+    const result = await requestPasswordReset(email);
+    if (!result.success) {
+      setErrorMessage(
+        result.category === 'rate-limited'
+          ? 'Too many reset emails were requested. Please wait before trying again.'
+          : result.category === 'network'
+            ? 'Unable to connect. Check your connection and try again.'
+            : 'The reset email could not be sent. Please try again.',
+      );
       isSubmittingRef.current = false;
       setIsSubmitting(false);
+      return;
     }
+
+    Alert.alert(
+      'Reset Email Sent',
+      'Check your email for a secure reset link. You will now be signed out.',
+      [{ text: 'OK', onPress: () => void handleSignOutAfterReset() }],
+      { cancelable: false },
+    );
   };
 
   return (
     <AuthFormLayout
       backAccessibilityLabel="Back to Settings"
       onBack={() => router.back()}
-      title="change password">
-      <View style={authFormStyles.fields}>
-        <AuthTextField
-          autoComplete="new-password"
-          editable={!isSubmitting}
-          label="New Password"
-          onChangeText={(value) => {
-            setPassword(value);
-            setErrorMessage(null);
-            setStatusMessage(null);
-          }}
-          secureTextEntry
-          textContentType="newPassword"
-          value={password}
-        />
-        <AuthTextField
-          autoComplete="new-password"
-          editable={!isSubmitting}
-          label="Confirm Password"
-          onChangeText={(value) => {
-            setConfirmPassword(value);
-            setErrorMessage(null);
-            setStatusMessage(null);
-          }}
-          secureTextEntry
-          textContentType="newPassword"
-          value={confirmPassword}
-        />
+      title="security">
+      <View style={styles.section}>
+        <AppText color="primaryText" variant="bodyStrong">
+          Password
+        </AppText>
+        <AppText color="primaryText" variant="body">
+          To change your password, we&apos;ll send a secure reset link to your
+          email address. You&apos;ll be signed out and asked to sign in again
+          after changing it.
+        </AppText>
       </View>
 
-      <View style={styles.feedback}>
-        {errorMessage ? (
-          <AppText
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            color="primaryAction"
-            style={styles.message}
-            variant="bodySmall">
-            {errorMessage}
-          </AppText>
-        ) : statusMessage ? (
-          <AppText
-            accessibilityLiveRegion="polite"
-            color="primaryText"
-            style={styles.message}
-            variant="bodySmall">
-            {statusMessage}
-          </AppText>
-        ) : null}
-      </View>
+      {errorMessage ? (
+        <AppText
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          color="primaryAction"
+          style={styles.message}
+          variant="bodySmall">
+          {errorMessage}
+        </AppText>
+      ) : null}
 
       <AppButton
-        label="Change Password"
+        label="Send Password Reset Email"
         loading={isSubmitting}
         onPress={() => {
-          void handleSubmit();
+          void handleSend();
         }}
         style={authFormStyles.submit}
         textColor="textOnDark"
@@ -140,33 +117,9 @@ export default function SecurityRoute() {
   );
 }
 
-function getPasswordUpdateErrorMessage(
-  category:
-    | 'password-policy'
-    | 'reauthentication-needed'
-    | 'not-authenticated'
-    | 'network'
-    | 'unexpected',
-) {
-  switch (category) {
-    case 'password-policy':
-      return 'Your password does not meet the current security requirements.';
-    case 'reauthentication-needed':
-      return 'Please sign in again before changing your password.';
-    case 'not-authenticated':
-      return 'Please sign in again before changing your password.';
-    case 'network':
-      return 'Unable to connect. Check your connection and try again.';
-    default:
-      return 'Your password could not be changed. Please try again.';
-  }
-}
-
 const styles = StyleSheet.create({
-  feedback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: theme.spacing[8],
+  section: {
+    gap: 8,
   },
   message: {
     textAlign: 'center',
