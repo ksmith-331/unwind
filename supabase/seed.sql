@@ -45,8 +45,6 @@ values
   ('d0000000-0000-4000-8000-000000000203', 'd0000000-0000-4000-8000-000000000102', 'Amigurumi', '2026-11-01 00:00:00+00')
 on conflict (id) do nothing;
 
--- Stuffed Bunny and Macrame Ending mock difficulties exceed the schema's 1-3 range;
--- keep them NULL rather than remapping the mock values.
 insert into public.patterns (
   id,
   project_type_id,
@@ -108,7 +106,7 @@ values
     'd0000000-0000-4000-8000-000000000203',
     'Stuffed Bunny',
     'Crochet a soft little bunny with shaped ears and simple finishing details.',
-    null,
+    3,
     'd0000000-0000-4000-8000-000000000004',
     null,
     'PUBLISHED',
@@ -199,7 +197,7 @@ values
     null,
     'Macrame Ending Tutorial',
     'This tutorial offers a unique way to complete your alpha patterns using macrame.',
-    null,
+    3,
     'd0000000-0000-4000-8000-000000000006',
     'PUBLISHED',
     'PUBLIC',

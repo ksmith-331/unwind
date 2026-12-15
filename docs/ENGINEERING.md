@@ -144,6 +144,28 @@ followed by `.\node_modules\.bin\supabase.cmd test db`; then use a normal
 database. The seed uses synthetic local Auth identities without passwords or
 Storage objects.
 
+## Hosted-development content fixtures
+
+`supabase/seed.sql` is LOCAL ONLY (it creates synthetic Auth users); never run it
+against UnWind-Dev. Hosted content comes from
+`supabase/dev-fixtures/hosted-dev-content.sql`, a manual DEVELOPMENT ONLY
+script. It requires the creator's existing profile UUID (edit the single
+`creator_text` constant), creates no Auth users, profiles, or user state, uses
+deterministic `e0000000-...` IDs, and is safe to re-run. Patchwork and Sunrise
+Chain are marked author-abandoned to test "Anonymous User" rendering. Preview
+media stays NULL (bundled images are fallbacks).
+
+User state is created later by signing in as a real user and calling the
+progress/save RPCs. The RPCs only move percent_progress to 0 (start/restart)
+or 100 (complete); no RPC sets an arbitrary value such as 71%, so mock
+percentages cannot be reproduced until a tracking RPC exists. Saved-only,
+Not Started + Saved, and In Progress at 0% can be set up now (for example
+User B: Save Patchwork; Save Macrame Ending Tutorial; Start and Save Guide to
+Alpha Patterns; Start Chevron).
+
+Run local checks with `supabase db reset --no-seed`, `supabase test db`,
+and `supabase db lint --schema public`, then regenerate types.
+
 ## Authentication and route protection
 
 `src/providers/auth-provider.tsx` is the single source of real Supabase Auth

@@ -159,7 +159,7 @@ export function ContentDetailPresentation({
           ) : null}
           <View
             accessible
-            accessibilityLabel={`Difficulty: ${detail.difficulty} out of 4`}
+            accessibilityLabel={`Difficulty: ${detail.difficulty} out of 3`}
             style={styles.difficultyRow}>
             <AppText variant="body">Difficulty:</AppText>
             <View

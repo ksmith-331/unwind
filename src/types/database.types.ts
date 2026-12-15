@@ -21,8 +21,32 @@ export type Database = {
       foreignKeyName: "history_items_pattern_id_fkey"
       columns: ["pattern_id"]
 isOneToOne: false
+      referencedRelation: "pattern_author_display"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "history_items_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
+      referencedRelation: "pattern_review_summaries"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "history_items_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
       referencedRelation: "patterns"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "history_items_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
+      referencedRelation: "tutorial_author_display"
+      referencedColumns: ["tutorial_id"]
+    },{
+      foreignKeyName: "history_items_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
+      referencedRelation: "tutorial_review_summaries"
+      referencedColumns: ["tutorial_id"]
     },{
       foreignKeyName: "history_items_tutorial_id_fkey"
       columns: ["tutorial_id"]
@@ -155,6 +179,18 @@ isOneToOne: false
       foreignKeyName: "patterns_remixed_from_pattern_id_fkey"
       columns: ["remixed_from_pattern_id"]
 isOneToOne: false
+      referencedRelation: "pattern_author_display"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "patterns_remixed_from_pattern_id_fkey"
+      columns: ["remixed_from_pattern_id"]
+isOneToOne: false
+      referencedRelation: "pattern_review_summaries"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "patterns_remixed_from_pattern_id_fkey"
+      columns: ["remixed_from_pattern_id"]
+isOneToOne: false
       referencedRelation: "patterns"
       referencedColumns: ["id"]
     }
@@ -223,8 +259,32 @@ isOneToOne: false
       foreignKeyName: "reviews_pattern_id_fkey"
       columns: ["pattern_id"]
 isOneToOne: false
+      referencedRelation: "pattern_author_display"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "reviews_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
+      referencedRelation: "pattern_review_summaries"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "reviews_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
       referencedRelation: "patterns"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reviews_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
+      referencedRelation: "tutorial_author_display"
+      referencedColumns: ["tutorial_id"]
+    },{
+      foreignKeyName: "reviews_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
+      referencedRelation: "tutorial_review_summaries"
+      referencedColumns: ["tutorial_id"]
     },{
       foreignKeyName: "reviews_tutorial_id_fkey"
       columns: ["tutorial_id"]
@@ -299,6 +359,18 @@ isOneToOne: false
       foreignKeyName: "user_patterns_pattern_id_fkey"
       columns: ["pattern_id"]
 isOneToOne: false
+      referencedRelation: "pattern_author_display"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "user_patterns_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
+      referencedRelation: "pattern_review_summaries"
+      referencedColumns: ["pattern_id"]
+    },{
+      foreignKeyName: "user_patterns_pattern_id_fkey"
+      columns: ["pattern_id"]
+isOneToOne: false
       referencedRelation: "patterns"
       referencedColumns: ["id"]
     },{
@@ -357,6 +429,18 @@ isOneToOne: true
       foreignKeyName: "user_tutorials_tutorial_id_fkey"
       columns: ["tutorial_id"]
 isOneToOne: false
+      referencedRelation: "tutorial_author_display"
+      referencedColumns: ["tutorial_id"]
+    },{
+      foreignKeyName: "user_tutorials_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
+      referencedRelation: "tutorial_review_summaries"
+      referencedColumns: ["tutorial_id"]
+    },{
+      foreignKeyName: "user_tutorials_tutorial_id_fkey"
+      columns: ["tutorial_id"]
+isOneToOne: false
       referencedRelation: "tutorials"
       referencedColumns: ["id"]
     },{
@@ -390,7 +474,23 @@ isOneToOne: false
                 }
           }
           Views: {
-            "public_profiles": {
+            "pattern_author_display": {
+                  Row: {
+                    "avatar_path": string | null,"creator_id": string | null,"is_anonymous": boolean | null,"pattern_id": string,"username": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"pattern_review_summaries": {
+                  Row: {
+                    "average_rating": number | null,"pattern_id": string,"review_count": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"public_profiles": {
                   Row: {
                     "avatar_path": string | null,"id": string,"username": string | null
                   }
@@ -402,6 +502,22 @@ isOneToOne: false
                            "avatar_path"?: never,"id"?: string | null,"username"?: never
                          }
                         Relationships: [
+                    
+                  ]
+                },"tutorial_author_display": {
+                  Row: {
+                    "avatar_path": string | null,"creator_id": string | null,"is_anonymous": boolean | null,"tutorial_id": string,"username": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"tutorial_review_summaries": {
+                  Row: {
+                    "average_rating": number | null,"review_count": number | null,"tutorial_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
                     
                   ]
                 }

@@ -31,7 +31,7 @@ export function HistoryPreviewCard({ item, accent }: HistoryPreviewCardProps) {
 
   return (
     <ContentPreviewCard
-      accessibilityLabel={`${item.title}, difficulty ${item.difficulty} out of 4${item.isComplete ? ', completed' : ''}`}
+      accessibilityLabel={`${item.title}, difficulty ${item.difficulty} out of 3${item.isComplete ? ', completed' : ''}`}
       accent={accent}
       accessory={
         item.isComplete ? (

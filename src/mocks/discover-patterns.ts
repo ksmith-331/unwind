@@ -6,7 +6,7 @@ export const communityPatterns = [
   {
     id: 'community-stuffed-bunny',
     title: 'Stuffed Bunny',
-    difficulty: 4,
+    difficulty: 3,
     thumbnail: getPatternMedia('community-stuffed-bunny'),
   },
   {
@@ -57,7 +57,7 @@ export const myPatterns = [
   {
     id: 'mine-petal-medallion',
     title: 'Petal Medallion',
-    difficulty: 4,
+    difficulty: 3,
     thumbnail: 'placeholder',
   },
   {

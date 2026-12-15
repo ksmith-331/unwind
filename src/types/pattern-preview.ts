@@ -1,6 +1,6 @@
 import type { ContentMediaSource } from '@/types/content-media';
 
-export type DifficultyLevel = 1 | 2 | 3 | 4;
+export type DifficultyLevel = 1 | 2 | 3;
 
 export type PatternPreview = {
   id: string;

@@ -63,7 +63,7 @@ export const patternDetails: Record<string, PatternDetail> = {
     title: 'Stuffed Bunny',
     creator: 'loopedbylena',
     type: 'Crochet Amigurumi',
-    difficulty: 4,
+    difficulty: 3,
     description:
       'Crochet a soft little bunny with shaped ears and simple finishing details.',
     reviews: patternStuffedBunnyReviews,

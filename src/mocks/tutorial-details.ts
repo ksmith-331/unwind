@@ -58,7 +58,7 @@ export const tutorialDetails: Record<string, TutorialDetail> = {
     tutorialId: 'tutorial-macrame-ending',
     title: 'Macrame Ending Tutorial',
     creator: 'shadow2020',
-    difficulty: 4,
+    difficulty: 3,
     description:
       'This tutorial offers a unique way to complete your alpha patterns using macrame.',
     aggregateRating: 5,

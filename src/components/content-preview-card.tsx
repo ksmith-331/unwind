@@ -34,7 +34,7 @@ export function ContentPreviewCard({
   return (
     <Pressable
       accessibilityLabel={
-        accessibilityLabel ?? `Open ${title}. Difficulty ${difficulty} out of 4`
+        accessibilityLabel ?? `Open ${title}. Difficulty ${difficulty} out of 3`
       }
       accessibilityRole="button"
       onPress={() => router.push(href)}

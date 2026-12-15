@@ -1604,6 +1604,35 @@ community reads. This operation must use a controlled database function or
 trusted operation; ordinary clients must not directly write
 `author_abandoned_at`. It should be irreversible through the ordinary client.
 
+No abandonment function is implemented or exposed to application clients yet.
+Ordinary clients have no column grant on `author_abandoned_at`. The
+trusted abandonment workflow will be designed with account deletion; until
+then, only manual development fixtures set the column directly. The data model
+and read behavior below already honor it.
+
+## Content author display and review summary read models
+
+Clients must not derive creator attribution from `public_profiles` alone, which
+only reflects `profiles.is_anonymized`. Use these `security_barrier` views
+(owned by postgres, readable by `authenticated`, applying the same readability
+predicate as the Pattern/Tutorial SELECT policies so unreadable content yields
+no row):
+
+- `pattern_author_display` / `tutorial_author_display`: `pattern_id` or
+  `tutorial_id`, `creator_id`, `username`, `avatar_path`, `is_anonymous`. When
+  `author_abandoned_at` is set or the profile is anonymized, `username` is
+  `Anonymous User` and `creator_id` and `avatar_path` are NULL.
+- `pattern_review_summaries` / `tutorial_review_summaries`: content ID,
+  `review_count` (integer, 0 when none) and `average_rating`
+  (`numeric(3,2)`, NULL when there are no reviews). Reviews count only while the
+  content is PUBLISHED and PUBLIC.
+
+Ownership must still be derived from `created_by = auth.uid()` on the content
+row. `patterns.created_by` and `tutorials.created_by` remain readable on
+community content, so these views do not hide the creator UUID from a client
+that reads the content table directly; avoid selecting `created_by` for
+abandoned content in application queries.
+
 ## Content archival
 
 When moderation archives content:
