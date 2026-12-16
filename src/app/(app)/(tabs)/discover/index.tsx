@@ -1,13 +1,17 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppCard } from '@/components/app-card';
 import { AppText } from '@/components/app-text';
 import { PatternPreviewCard } from '@/components/pattern-preview-card';
 import { PatternThumbnail } from '@/components/pattern-thumbnail';
 import { SEARCH_FILTER_ICON, SearchInput, type SearchInputAction } from '@/components/search-input';
-import { communityPatterns, myPatterns } from '@/mocks/discover-patterns';
+import { myPatterns } from '@/mocks/discover-patterns';
+import { publishedPatternPreviewsQueryOptions } from '@/lib/discover-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
 
@@ -20,24 +24,37 @@ const SEARCH_ACTIONS: readonly SearchInputAction[] = [
 
 export default function DiscoverCreateRoute() {
   const [query, setQuery] = useState('');
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: communityPatterns = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...publishedPatternPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
   const isSearching = query.trim().length > 0;
-  const patterns = useMemo(() => {
-    const seenIds = new Set<string>();
-    return [...communityPatterns, ...myPatterns].filter((pattern) => {
-      if (seenIds.has(pattern.id)) {
-        return false;
-      }
-      seenIds.add(pattern.id);
-      return true;
-    });
-  }, []);
   const visiblePatterns = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return patterns.filter((pattern) =>
+    return communityPatterns.filter((pattern) =>
       !normalizedQuery ||
       pattern.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [patterns, query]);
+  }, [communityPatterns, query]);
+  const isLoadingPatterns = isQueryEnabled && isPending;
+  const showEmptyCommunityState =
+    isQueryEnabled &&
+    !isLoadingPatterns &&
+    !isError &&
+    visiblePatterns.length === 0;
 
   return (
     <ScrollView
@@ -91,7 +108,20 @@ export default function DiscoverCreateRoute() {
             Patterns
           </AppText>
         )}
-        {visiblePatterns.length > 0 ? (
+        {isLoadingPatterns ? (
+          <AppText style={styles.emptyMessage} variant="body">
+            Loading patterns…
+          </AppText>
+        ) : isError ? (
+          <View style={styles.errorState}>
+            <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+              {error instanceof Error
+                ? error.message
+                : 'Unable to load patterns.'}
+            </AppText>
+            <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+          </View>
+        ) : visiblePatterns.length > 0 ? (
           <View style={styles.communityList}>
             {visiblePatterns.map((pattern, index) => (
               <PatternPreviewCard
@@ -101,6 +131,10 @@ export default function DiscoverCreateRoute() {
               />
             ))}
           </View>
+        ) : showEmptyCommunityState ? (
+          <AppText style={styles.emptyMessage} variant="body">
+            No patterns available yet.
+          </AppText>
         ) : (
           <AppText style={styles.emptyMessage} variant="body">
             No patterns found
@@ -151,6 +185,18 @@ const styles = StyleSheet.create({
   emptyMessage: {
     paddingHorizontal: theme.spacing[1],
     paddingVertical: theme.spacing[3],
+  },
+  errorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    paddingHorizontal: theme.spacing[1],
+    paddingVertical: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
   pressed: {
     opacity: 0.7,

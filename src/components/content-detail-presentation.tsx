@@ -14,8 +14,10 @@ import { AppText } from '@/components/app-text';
 import { RatingStars } from '@/components/rating-stars';
 import type { DifficultyLevel } from '@/types/pattern-preview';
 import type { ContentMediaSource } from '@/types/content-media';
+import type { PatternDetailStatus } from '@/types/pattern-detail';
 import type { PublicationStatus } from '@/types/publication-status';
 import type { Review } from '@/types/review';
+import type { TutorialDetailStatus } from '@/types/tutorial-detail';
 import { theme } from '@/theme';
 import { getProgressColor } from '@/utils/progress-color';
 
@@ -30,6 +32,7 @@ type ContentDetailPresentationProps = {
     media: ContentMediaSource;
     isOwnedByCurrentUser: boolean;
     type?: string;
+    status: PatternDetailStatus | TutorialDetailStatus;
     percentProgress?: number;
     publicationStatus?: PublicationStatus;
   };
@@ -115,6 +118,7 @@ export function ContentDetailPresentation({
           />
         )}
         {contentType === 'Pattern' &&
+        detail.status === 'in-progress' &&
         detail.percentProgress !== undefined &&
         layoutVariant !== 'compact-pattern' ? (
           <View
@@ -171,7 +175,7 @@ export function ContentDetailPresentation({
               ))}
             </View>
           </View>
-          {detail.publicationStatus ? (
+          {detail.publicationStatus && detail.isOwnedByCurrentUser ? (
             <View
               accessible
               accessibilityLabel={`${contentType} Status: ${
@@ -199,6 +203,7 @@ export function ContentDetailPresentation({
           ) : null}
         </View>
         {(contentType === 'Tutorial' || layoutVariant === 'compact-pattern') &&
+        detail.status === 'in-progress' &&
         detail.percentProgress !== undefined ? (
           <View
             accessible

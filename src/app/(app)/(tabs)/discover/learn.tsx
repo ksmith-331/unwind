@@ -1,17 +1,20 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppCard } from '@/components/app-card';
 import { AppText } from '@/components/app-text';
 import { SEARCH_FILTER_ICON, SearchInput, type SearchInputAction } from '@/components/search-input';
 import { TutorialPreviewCard } from '@/components/tutorial-preview-card';
 import { TutorialThumbnail } from '@/components/tutorial-thumbnail';
 import {
-  communityTutorials,
   continueTutorials,
   myTutorials,
 } from '@/mocks/discover-tutorials';
+import { publishedTutorialPreviewsQueryOptions } from '@/lib/discover-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import type { TutorialPreview } from '@/types/tutorial-preview';
 import { getPreviewAccent } from '@/utils/preview-accent';
@@ -74,24 +77,37 @@ function TutorialStrip({
 
 export default function DiscoverLearnRoute() {
   const [query, setQuery] = useState('');
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: communityTutorials = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...publishedTutorialPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
   const isSearching = query.trim().length > 0;
-  const tutorials = useMemo(() => {
-    const seenIds = new Set<string>();
-    return [...communityTutorials, ...myTutorials].filter((tutorial) => {
-      if (seenIds.has(tutorial.id)) {
-        return false;
-      }
-      seenIds.add(tutorial.id);
-      return true;
-    });
-  }, []);
   const visibleTutorials = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return tutorials.filter((tutorial) =>
+    return communityTutorials.filter((tutorial) =>
       !normalizedQuery ||
       tutorial.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [query, tutorials]);
+  }, [communityTutorials, query]);
+  const isLoadingTutorials = isQueryEnabled && isPending;
+  const showEmptyCommunityState =
+    isQueryEnabled &&
+    !isLoadingTutorials &&
+    !isError &&
+    visibleTutorials.length === 0;
 
   return (
     <ScrollView
@@ -131,7 +147,20 @@ export default function DiscoverLearnRoute() {
             Tutorials
           </AppText>
         )}
-        {visibleTutorials.length > 0 ? (
+        {isLoadingTutorials ? (
+          <AppText style={styles.emptyMessage} variant="body">
+            Loading tutorials…
+          </AppText>
+        ) : isError ? (
+          <View style={styles.errorState}>
+            <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+              {error instanceof Error
+                ? error.message
+                : 'Unable to load tutorials.'}
+            </AppText>
+            <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+          </View>
+        ) : visibleTutorials.length > 0 ? (
           <View style={styles.communityList}>
             {visibleTutorials.map((tutorial, index) => (
               <TutorialPreviewCard
@@ -141,6 +170,10 @@ export default function DiscoverLearnRoute() {
               />
             ))}
           </View>
+        ) : showEmptyCommunityState ? (
+          <AppText style={styles.emptyMessage} variant="body">
+            No tutorials available yet.
+          </AppText>
         ) : (
           <AppText style={styles.emptyMessage} variant="body">
             No tutorials found
@@ -191,6 +224,18 @@ const styles = StyleSheet.create({
   emptyMessage: {
     paddingHorizontal: theme.spacing[1],
     paddingVertical: theme.spacing[3],
+  },
+  errorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    paddingHorizontal: theme.spacing[1],
+    paddingVertical: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
   pressed: {
     opacity: 0.7,

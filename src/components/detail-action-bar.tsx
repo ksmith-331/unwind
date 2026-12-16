@@ -8,6 +8,7 @@ import { theme } from '@/theme';
 
 type DetailActionBarProps = {
   actions: readonly DetailAction[];
+  disabledActionIds?: readonly DetailActionId[];
   onAction: (action: DetailAction) => void;
 };
 
@@ -27,17 +28,31 @@ const ACTION_ICONS: Record<
   duplicate: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
 };
 
-export function DetailActionBar({ actions, onAction }: DetailActionBarProps) {
+export function DetailActionBar({
+  actions,
+  disabledActionIds = [],
+  onAction,
+}: DetailActionBarProps) {
+  const disabledActions = new Set(disabledActionIds);
+
   return (
     <View style={styles.bar}>
       {actions.map((action) => {
+        const isDisabled = disabledActions.has(action.id);
+
         return (
           <Pressable
             accessibilityLabel={action.label}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isDisabled }}
+            disabled={isDisabled}
             key={action.id}
             onPress={() => onAction(action)}
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+            style={({ pressed }) => [
+              styles.action,
+              isDisabled && styles.disabled,
+              pressed && !isDisabled && styles.pressed,
+            ]}>
             <SymbolView
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
@@ -85,5 +100,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  disabled: {
+    opacity: 0.4,
   },
 });

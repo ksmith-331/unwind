@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -8,7 +7,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { ContentDetailPresentation } from '@/components/content-detail-presentation';
 import { DetailActionBar } from '@/components/detail-action-bar';
@@ -17,37 +18,41 @@ import {
   DetailOverlayShell,
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
-import { tutorialDetails } from '@/mocks/tutorial-details';
-import {
-  getMockContentKey,
-  useMockContentState,
-} from '@/mocks/content-state';
-import type { DetailAction } from '@/types/detail-action';
+import { tutorialDetailContentQueryOptions } from '@/lib/content-detail-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolveTutorialDetailActions } from '@/utils/tutorial-detail-actions';
 
 type InternalPage = 'main' | 'description' | 'reviews';
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export default function TutorialDetailRoute() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
   const { tutorialId } = useLocalSearchParams<{ tutorialId: string }>();
-  const baseTutorial =
-    typeof tutorialId === 'string' ? tutorialDetails[tutorialId] : undefined;
-  const contentKey =
-    typeof tutorialId === 'string'
-      ? getMockContentKey('tutorial', tutorialId)
-      : '';
-  const contentState = useMockContentState(
-    (state) => state.contentStates[contentKey],
-  );
-  const setSaved = useMockContentState((state) => state.setSaved);
-  const setProgress = useMockContentState((state) => state.setProgress);
-  const tutorial =
-    baseTutorial && contentState
-      ? { ...baseTutorial, ...contentState }
-      : baseTutorial;
+  const userId = user?.id ?? '';
+  const isValidTutorialId = typeof tutorialId === 'string' && UUID_PATTERN.test(tutorialId);
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0 &&
+    isValidTutorialId;
+  const {
+    data,
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...tutorialDetailContentQueryOptions(userId, isValidTutorialId ? tutorialId : ''),
+    enabled: isQueryEnabled,
+  });
+  const tutorial = data?.detail;
   const [page, setPage] = useState<InternalPage>('main');
   const reduceMotion = useReducedMotion();
   const popupInternalWidth = Math.max(
@@ -78,6 +83,17 @@ export default function TutorialDetailRoute() {
           },
     [tutorial],
   );
+  const disabledActionIds = useMemo(
+    () => resolution.supported ? resolution.actions.map((action) => action.id) : [],
+    [resolution],
+  );
+  const isLoadingTutorial = isQueryEnabled && isPending;
+  const unavailableReason = !isValidTutorialId
+    ? 'Invalid tutorial ID.'
+    : isQueryEnabled
+      ? 'Tutorial detail is unavailable.'
+      : 'Tutorial detail is unavailable.';
+  const tutorialType = data?.projectSubtype ?? data?.projectType ?? undefined;
 
   const handleBack = useCallback(
     (closeAfterAnimation: CloseAfterAnimation) => {
@@ -90,81 +106,12 @@ export default function TutorialDetailRoute() {
     [page],
   );
 
-  const handleAction = useCallback(
-    (
-      action: DetailAction,
-      closeAfterAnimation: CloseAfterAnimation,
-    ) => {
-      if (!tutorial) {
-        return;
-      }
-
-      if (action.id === 'save' || action.id === 'remove-saved') {
-        setSaved('tutorial', tutorial.tutorialId, action.id === 'save');
-      } else if (action.id === 'start') {
-        setProgress('tutorial', tutorial.tutorialId, 'in-progress');
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/tutorial/[tutorialId]/view',
-            params: { tutorialId: tutorial.tutorialId },
-          }),
-        );
-      } else if (action.id === 'continue') {
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/tutorial/[tutorialId]/view',
-            params: { tutorialId: tutorial.tutorialId },
-          }),
-        );
-      } else if (action.id === 'edit') {
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/tutorial/[tutorialId]/edit',
-            params: { tutorialId: tutorial.tutorialId },
-          }),
-        );
-      } else if (action.id === 'complete') {
-        setProgress('tutorial', tutorial.tutorialId, 'completed');
-      } else if (action.id === 'restart') {
-        if (tutorial.status === 'completed') {
-          setProgress('tutorial', tutorial.tutorialId, 'in-progress');
-        } else {
-          Alert.alert(
-            'Restart',
-            'Restart from 0% and remain In Progress, or remove from In Progress and return to Not Started?',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Remove from In Progress',
-                style: 'destructive',
-                onPress: () =>
-                  setProgress('tutorial', tutorial.tutorialId, 'not-started'),
-              },
-              {
-                text: 'Restart from 0%',
-                onPress: () =>
-                  setProgress('tutorial', tutorial.tutorialId, 'in-progress'),
-              },
-            ],
-            { cancelable: true },
-          );
-        }
-      }
-    },
-    [setProgress, setSaved, tutorial],
-  );
-
   const title =
     page === 'main'
-      ? tutorial?.title ?? 'Tutorial unavailable'
+      ? tutorial?.title ?? (isLoadingTutorial ? 'Tutorial details' : 'Tutorial unavailable')
       : page === 'description'
         ? 'Description'
         : 'Reviews';
-  const unavailableMessage = !tutorial
-    ? 'This development build does not include this Tutorial yet.'
-    : !resolution.supported
-      ? resolution.reason
-      : '';
 
   return (
     <DetailOverlayShell
@@ -180,23 +127,43 @@ export default function TutorialDetailRoute() {
       reduceMotion={reduceMotion}
       title={title}
       actions={
-        page === 'main' && tutorial && resolution.supported
-          ? (closeAfterAnimation) => (
+        page === 'main' && tutorial && resolution.supported && resolution.actions.length > 0
+          ? () => (
               <DetailActionBar
                 actions={resolution.actions}
-                onAction={(action) => handleAction(action, closeAfterAnimation)}
+                disabledActionIds={disabledActionIds}
+                onAction={() => {}}
               />
             )
           : undefined
       }>
-      {!tutorial || !resolution.supported ? (
+      {isLoadingTutorial ? (
         <View style={styles.unavailable}>
-          <AppText variant="body">{unavailableMessage}</AppText>
+          <AppText accessibilityLiveRegion="polite" variant="body">
+            Loading tutorial…
+          </AppText>
+        </View>
+      ) : isError ? (
+        <View style={styles.unavailable}>
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {error instanceof Error
+              ? error.message
+              : 'Unable to load tutorial detail.'}
+          </AppText>
+          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+        </View>
+      ) : !tutorial || !resolution.supported ? (
+        <View style={styles.unavailable}>
+          <AppText variant="body">
+            {resolution.supported === false
+              ? resolution.reason
+              : unavailableReason}
+          </AppText>
         </View>
       ) : page === 'main' ? (
         <ContentDetailPresentation
           contentType="Tutorial"
-          detail={tutorial}
+          detail={{ ...tutorial, type: tutorialType }}
           onOpenDescription={() => setPage('description')}
           onOpenReviews={() => setPage('reviews')}
         />
@@ -204,10 +171,20 @@ export default function TutorialDetailRoute() {
         <ScrollView
           contentContainerStyle={styles.internalContent}
           showsVerticalScrollIndicator={false}>
-          <AppText variant="body">{tutorial.description}</AppText>
+          <AppText variant="body">
+            {tutorial.description.trim().length > 0
+              ? tutorial.description
+              : 'No description available.'}
+          </AppText>
         </ScrollView>
       ) : (
-        <DetailReviewList reviews={tutorial.reviews} />
+        tutorial.reviews.length > 0 ? (
+          <DetailReviewList reviews={tutorial.reviews} />
+        ) : (
+          <View style={styles.unavailable}>
+            <AppText variant="body">No reviews available yet.</AppText>
+          </View>
+        )
       )}
     </DetailOverlayShell>
   );
@@ -216,11 +193,19 @@ export default function TutorialDetailRoute() {
 const styles = StyleSheet.create({
   unavailable: {
     flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
     padding: theme.spacing[5],
+    rowGap: theme.spacing[3],
   },
   internalContent: {
     paddingBottom: theme.spacing[5],
     paddingTop: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });

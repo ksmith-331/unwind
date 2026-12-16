@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -8,7 +7,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import {
   ContentDetailPresentation,
@@ -20,39 +21,54 @@ import {
   DetailOverlayShell,
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
-import type { DetailAction } from '@/types/detail-action';
+import { patternDetailContentQueryOptions } from '@/lib/content-detail-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
-import { patternDetails } from '@/mocks/pattern-details';
-import {
-  getMockContentKey,
-  useMockContentState,
-} from '@/mocks/content-state';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolvePatternDetailActions } from '@/utils/pattern-detail-actions';
 
 type InternalPage = 'main' | 'description' | 'reviews';
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export default function PatternDetailRoute() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
   const { patternId } = useLocalSearchParams<{ patternId: string }>();
-  const basePattern =
-    typeof patternId === 'string' ? patternDetails[patternId] : undefined;
-  const contentKey =
-    typeof patternId === 'string'
-      ? getMockContentKey('pattern', patternId)
-      : '';
-  const contentState = useMockContentState(
-    (state) => state.contentStates[contentKey],
-  );
-  const setSaved = useMockContentState((state) => state.setSaved);
-  const setProgress = useMockContentState((state) => state.setProgress);
-  const pattern =
-    basePattern && contentState
-      ? { ...basePattern, ...contentState }
-      : basePattern;
-  const remixedFromPattern = pattern?.remixedFromPatternId
-    ? patternDetails[pattern.remixedFromPatternId]
+  const userId = user?.id ?? '';
+  const isValidPatternId = typeof patternId === 'string' && UUID_PATTERN.test(patternId);
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0 &&
+    isValidPatternId;
+  const {
+    data,
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...patternDetailContentQueryOptions(userId, isValidPatternId ? patternId : ''),
+    enabled: isQueryEnabled,
+  });
+  const pattern = data?.detail;
+  const remixedPatternId = pattern?.remixedFromPatternId ?? '';
+  const {
+    data: remixedPatternData,
+  } = useQuery({
+    ...patternDetailContentQueryOptions(userId, remixedPatternId),
+    enabled: isQueryEnabled && remixedPatternId.length > 0,
+  });
+  const remixedFromPattern = remixedPatternData?.detail
+    ? {
+        patternId: remixedPatternData.detail.patternId,
+        title: remixedPatternData.detail.title,
+        creator: remixedPatternData.detail.creator,
+      }
     : undefined;
   const [page, setPage] = useState<InternalPage>('main');
   const reduceMotion = useReducedMotion();
@@ -85,6 +101,16 @@ export default function PatternDetailRoute() {
         : { supported: false as const, reason: 'Pattern detail is unavailable.' },
     [pattern],
   );
+  const disabledActionIds = useMemo(
+    () => resolution.supported ? resolution.actions.map((action) => action.id) : [],
+    [resolution],
+  );
+  const isLoadingPattern = isQueryEnabled && isPending;
+  const unavailableReason = !isValidPatternId
+    ? 'Invalid pattern ID.'
+    : isQueryEnabled
+      ? 'Pattern detail is unavailable.'
+      : 'Pattern detail is unavailable.';
 
   const handleBack = useCallback(
     (closeAfterAnimation: CloseAfterAnimation) => {
@@ -95,81 +121,6 @@ export default function PatternDetailRoute() {
       }
     },
     [page],
-  );
-
-  const handleAction = useCallback(
-    (
-      action: DetailAction,
-      closeAfterAnimation: CloseAfterAnimation,
-    ) => {
-      if (!pattern) {
-        return;
-      }
-
-      if (action.id === 'save' || action.id === 'remove-saved') {
-        setSaved('pattern', pattern.patternId, action.id === 'save');
-      } else if (action.id === 'start') {
-        setProgress('pattern', pattern.patternId, 'in-progress');
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/pattern/[patternId]/track',
-            params: { patternId: pattern.patternId },
-          }),
-        );
-      } else if (action.id === 'continue') {
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/pattern/[patternId]/track',
-            params: { patternId: pattern.patternId },
-          }),
-        );
-      } else if (action.id === 'edit') {
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/pattern/[patternId]/edit',
-            params: { patternId: pattern.patternId },
-          }),
-        );
-      } else if (action.id === 'remix') {
-        closeAfterAnimation(() =>
-          router.replace({
-            pathname: '/workspace/pattern/[patternId]/edit',
-            params: {
-              patternId: pattern.patternId,
-              sourcePatternId: pattern.patternId,
-              mode: 'remix',
-            },
-          }),
-        );
-      } else if (action.id === 'complete') {
-        setProgress('pattern', pattern.patternId, 'completed');
-      } else if (action.id === 'restart') {
-        if (pattern.status === 'completed') {
-          setProgress('pattern', pattern.patternId, 'in-progress');
-        } else {
-          Alert.alert(
-            'Restart',
-            'Restart from 0% and remain In Progress, or remove from In Progress and return to Not Started?',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Remove from In Progress',
-                style: 'destructive',
-                onPress: () =>
-                  setProgress('pattern', pattern.patternId, 'not-started'),
-              },
-              {
-                text: 'Restart from 0%',
-                onPress: () =>
-                  setProgress('pattern', pattern.patternId, 'in-progress'),
-              },
-            ],
-            { cancelable: true },
-          );
-        }
-      }
-    },
-    [pattern, setProgress, setSaved],
   );
 
   const openRemixedFromPattern = useCallback(() => {
@@ -183,7 +134,7 @@ export default function PatternDetailRoute() {
 
   const title =
     page === 'main'
-      ? pattern?.title ?? 'Pattern unavailable'
+      ? pattern?.title ?? (isLoadingPattern ? 'Pattern details' : 'Pattern unavailable')
       : page === 'description'
         ? 'Description'
         : 'Reviews';
@@ -202,21 +153,37 @@ export default function PatternDetailRoute() {
       reduceMotion={reduceMotion}
       title={title}
       actions={
-        page === 'main' && pattern && resolution.supported
-          ? (closeAfterAnimation) => (
+        page === 'main' && pattern && resolution.supported && resolution.actions.length > 0
+          ? () => (
               <DetailActionBar
                 actions={resolution.actions}
-                onAction={(action) => handleAction(action, closeAfterAnimation)}
+                disabledActionIds={disabledActionIds}
+                onAction={() => {}}
               />
             )
           : undefined
       }>
-      {!pattern || !resolution.supported ? (
+      {isLoadingPattern ? (
+        <View style={styles.unavailable}>
+          <AppText accessibilityLiveRegion="polite" variant="body">
+            Loading pattern…
+          </AppText>
+        </View>
+      ) : isError ? (
+        <View style={styles.unavailable}>
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {error instanceof Error
+              ? error.message
+              : 'Unable to load pattern detail.'}
+          </AppText>
+          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+        </View>
+      ) : !pattern || !resolution.supported ? (
         <View style={styles.unavailable}>
           <AppText variant="body">
             {resolution.supported === false
               ? resolution.reason
-              : 'This development build does not include this Pattern yet.'}
+              : unavailableReason}
           </AppText>
         </View>
       ) : page === 'main' ? (
@@ -239,10 +206,20 @@ export default function PatternDetailRoute() {
               pattern={remixedFromPattern}
             />
           ) : null}
-          <AppText variant="body">{pattern.description}</AppText>
+          <AppText variant="body">
+            {pattern.description.trim().length > 0
+              ? pattern.description
+              : 'No description available.'}
+          </AppText>
         </ScrollView>
       ) : (
-        <DetailReviewList reviews={pattern.reviews} />
+        pattern.reviews.length > 0 ? (
+          <DetailReviewList reviews={pattern.reviews} />
+        ) : (
+          <View style={styles.unavailable}>
+            <AppText variant="body">No reviews available yet.</AppText>
+          </View>
+        )
       )}
     </DetailOverlayShell>
   );
@@ -251,11 +228,19 @@ export default function PatternDetailRoute() {
 const styles = StyleSheet.create({
   unavailable: {
     flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
     padding: theme.spacing[5],
+    rowGap: theme.spacing[3],
   },
   internalContent: {
     paddingBottom: theme.spacing[5],
     paddingTop: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });
