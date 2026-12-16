@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -22,7 +23,9 @@ import {
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
 import { patternDetailContentQueryOptions } from '@/lib/content-detail-queries';
+import { useContentStateMutation } from '@/lib/content-state-mutation-hooks';
 import { useAuth } from '@/providers/auth-provider';
+import type { DetailAction, DetailActionId } from '@/types/detail-action';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolvePatternDetailActions } from '@/utils/pattern-detail-actions';
@@ -101,9 +104,44 @@ export default function PatternDetailRoute() {
         : { supported: false as const, reason: 'Pattern detail is unavailable.' },
     [pattern],
   );
+  const contentStateMutation = useContentStateMutation();
+  const loadingActionId = useMemo<DetailActionId | null>(() => {
+    if (!contentStateMutation.isPending || !contentStateMutation.variables) {
+      return null;
+    }
+
+    switch (contentStateMutation.variables.action) {
+      case 'remove-from-progress':
+        return 'restart';
+      case 'remove-saved':
+      case 'save':
+      case 'start':
+      case 'restart':
+      case 'complete':
+        return contentStateMutation.variables.action;
+    }
+  }, [contentStateMutation.isPending, contentStateMutation.variables]);
   const disabledActionIds = useMemo(
-    () => resolution.supported ? resolution.actions.map((action) => action.id) : [],
-    [resolution],
+    () => {
+      if (!resolution.supported) {
+        return [];
+      }
+
+      const disabled = new Set<DetailActionId>([
+        'continue',
+        'edit',
+        'delete',
+        'remix',
+      ]);
+      if (contentStateMutation.isPending) {
+        resolution.actions.forEach((action) => {
+          disabled.add(action.id);
+        });
+      }
+
+      return Array.from(disabled);
+    },
+    [contentStateMutation.isPending, resolution],
   );
   const isLoadingPattern = isQueryEnabled && isPending;
   const unavailableReason = !isValidPatternId
@@ -121,6 +159,105 @@ export default function PatternDetailRoute() {
       }
     },
     [page],
+  );
+
+  const runMutation = useCallback(
+    async (
+      action:
+        | 'save'
+        | 'remove-saved'
+        | 'start'
+        | 'restart'
+        | 'remove-from-progress'
+        | 'complete',
+    ) => {
+      if (!pattern || contentStateMutation.isPending) {
+        return;
+      }
+
+      contentStateMutation.reset();
+      await contentStateMutation.mutateAsync({
+        action,
+        contentId: pattern.patternId,
+        kind: 'pattern',
+        userId,
+      });
+    },
+    [contentStateMutation, pattern, userId],
+  );
+
+  const confirmRestartFromInProgress = useCallback(() => {
+    Alert.alert(
+      'Restart',
+      'Choose how to restart this pattern.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove from In Progress',
+          style: 'destructive',
+          onPress: () => void runMutation('remove-from-progress'),
+        },
+        {
+          text: 'Restart from 0%',
+          onPress: () => void runMutation('restart'),
+        },
+      ],
+      { cancelable: true },
+    );
+  }, [runMutation]);
+
+  const confirmRestartFromCompleted = useCallback(() => {
+    Alert.alert(
+      'Restart',
+      'Restart from 0% and begin a new in-progress occurrence?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restart from 0%',
+          onPress: () => void runMutation('restart'),
+        },
+      ],
+      { cancelable: true },
+    );
+  }, [runMutation]);
+
+  const handleAction = useCallback(
+    (action: DetailAction) => {
+      if (!pattern || contentStateMutation.isPending) {
+        return;
+      }
+
+      switch (action.id) {
+        case 'save':
+          void runMutation('save');
+          return;
+        case 'remove-saved':
+          void runMutation('remove-saved');
+          return;
+        case 'start':
+          void runMutation('start');
+          return;
+        case 'complete':
+          void runMutation('complete');
+          return;
+        case 'restart':
+          if (pattern.status === 'in-progress') {
+            confirmRestartFromInProgress();
+          } else {
+            confirmRestartFromCompleted();
+          }
+          return;
+        default:
+          return;
+      }
+    },
+    [
+      confirmRestartFromCompleted,
+      confirmRestartFromInProgress,
+      contentStateMutation.isPending,
+      pattern,
+      runMutation,
+    ],
   );
 
   const openRemixedFromPattern = useCallback(() => {
@@ -158,7 +295,8 @@ export default function PatternDetailRoute() {
               <DetailActionBar
                 actions={resolution.actions}
                 disabledActionIds={disabledActionIds}
-                onAction={() => {}}
+                loadingActionId={loadingActionId}
+                onAction={handleAction}
               />
             )
           : undefined
@@ -187,15 +325,27 @@ export default function PatternDetailRoute() {
           </AppText>
         </View>
       ) : page === 'main' ? (
-        <ContentDetailPresentation
-          contentType="Pattern"
-          detail={pattern}
-          layoutVariant={usesCompactPatternLayout ? 'compact-pattern' : 'standard'}
-          onOpenRemixedPattern={openRemixedFromPattern}
-          onOpenDescription={() => setPage('description')}
-          onOpenReviews={() => setPage('reviews')}
-          remixedFromPattern={remixedFromPattern}
-        />
+        <View style={styles.mainPage}>
+          <ContentDetailPresentation
+            contentType="Pattern"
+            detail={pattern}
+            layoutVariant={usesCompactPatternLayout ? 'compact-pattern' : 'standard'}
+            onOpenRemixedPattern={openRemixedFromPattern}
+            onOpenDescription={() => setPage('description')}
+            onOpenReviews={() => setPage('reviews')}
+            remixedFromPattern={remixedFromPattern}
+          />
+          {contentStateMutation.isPending ? (
+            <AppText accessibilityLiveRegion="polite" style={styles.mutationMessage} variant="caption">
+              Updating pattern…
+            </AppText>
+          ) : null}
+          {contentStateMutation.isError ? (
+            <AppText accessibilityLiveRegion="polite" style={styles.mutationError} variant="caption">
+              Unable to update pattern state. Please try again.
+            </AppText>
+          ) : null}
+        </View>
       ) : page === 'description' ? (
         <ScrollView
           contentContainerStyle={styles.internalContent}
@@ -237,7 +387,19 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing[5],
     paddingTop: theme.spacing[3],
   },
+  mainPage: {
+    flex: 1,
+  },
   errorText: {
+    textAlign: 'center',
+  },
+  mutationMessage: {
+    paddingTop: theme.spacing[2],
+    textAlign: 'center',
+  },
+  mutationError: {
+    color: theme.colors.primaryAction,
+    paddingTop: theme.spacing[2],
     textAlign: 'center',
   },
   retryButton: {

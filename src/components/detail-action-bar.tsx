@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import type { DetailAction, DetailActionId } from '@/types/detail-action';
@@ -9,6 +9,7 @@ import { theme } from '@/theme';
 type DetailActionBarProps = {
   actions: readonly DetailAction[];
   disabledActionIds?: readonly DetailActionId[];
+  loadingActionId?: DetailActionId | null;
   onAction: (action: DetailAction) => void;
 };
 
@@ -31,6 +32,7 @@ const ACTION_ICONS: Record<
 export function DetailActionBar({
   actions,
   disabledActionIds = [],
+  loadingActionId = null,
   onAction,
 }: DetailActionBarProps) {
   const disabledActions = new Set(disabledActionIds);
@@ -39,12 +41,13 @@ export function DetailActionBar({
     <View style={styles.bar}>
       {actions.map((action) => {
         const isDisabled = disabledActions.has(action.id);
+        const isLoading = loadingActionId === action.id;
 
         return (
           <Pressable
-            accessibilityLabel={action.label}
+            accessibilityLabel={isLoading ? `${action.label} in progress` : action.label}
             accessibilityRole="button"
-            accessibilityState={{ disabled: isDisabled }}
+            accessibilityState={{ disabled: isDisabled, busy: isLoading }}
             disabled={isDisabled}
             key={action.id}
             onPress={() => onAction(action)}
@@ -53,13 +56,20 @@ export function DetailActionBar({
               isDisabled && styles.disabled,
               pressed && !isDisabled && styles.pressed,
             ]}>
-            <SymbolView
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              name={ACTION_ICONS[action.id]}
-              size={24}
-              tintColor={theme.colors.textOnDark}
-            />
+            {isLoading ? (
+              <ActivityIndicator
+                color={theme.colors.textOnDark}
+                size="small"
+              />
+            ) : (
+              <SymbolView
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                name={ACTION_ICONS[action.id]}
+                size={24}
+                tintColor={theme.colors.textOnDark}
+              />
+            )}
             <AppText color="textOnDark" style={styles.label} variant="caption">
               {action.label}
             </AppText>
