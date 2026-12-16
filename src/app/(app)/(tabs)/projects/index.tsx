@@ -1,22 +1,41 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
 import { AppText } from '@/components/app-text';
+import { AppButton } from '@/components/app-button';
 import { ProjectItemGrid } from '@/components/project-item-grid';
 import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
-import { useMockContentState } from '@/mocks/content-state';
-import { getInProgressProjectItems } from '@/mocks/project-collections';
+import { inProgressProjectsQueryOptions } from '@/lib/projects-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 
 export default function ProjectsInProgressRoute() {
   const [query, setQuery] = useState('');
-  const contentStates = useMockContentState((state) => state.contentStates);
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: projectItems = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...inProgressProjectsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const isLoadingProjects = isQueryEnabled && isPending;
   const visibleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return getInProgressProjectItems(contentStates).filter((item) =>
+    return projectItems.filter((item) =>
       item.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [contentStates, query]);
+  }, [projectItems, query]);
 
   return (
     <View style={styles.page}>
@@ -29,7 +48,26 @@ export default function ProjectsInProgressRoute() {
           value={query}
         />
       </View>
-      {visibleItems.length > 0 ? (
+      {isLoadingProjects ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyState}
+          keyboardShouldPersistTaps="handled">
+          <AppText accessibilityLiveRegion="polite" variant="body">
+            Loading projects…
+          </AppText>
+        </ScrollView>
+      ) : isError ? (
+        <ScrollView
+          contentContainerStyle={styles.emptyState}
+          keyboardShouldPersistTaps="handled">
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {error instanceof Error
+              ? error.message
+              : 'Unable to load in-progress projects.'}
+          </AppText>
+          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+        </ScrollView>
+      ) : visibleItems.length > 0 ? (
         <ProjectItemGrid items={visibleItems} />
       ) : (
         <ScrollView
@@ -54,6 +92,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexGrow: 1,
     justifyContent: 'center',
+    rowGap: theme.spacing[4],
     padding: theme.spacing[6],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });

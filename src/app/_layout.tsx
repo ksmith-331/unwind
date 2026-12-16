@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 
 import { manropeFontFamilies } from '@/components/app-text';
 import { WovenBackground } from '@/components/woven-background';
@@ -26,11 +27,14 @@ export default function RootLayout() {
     [manropeFontFamilies.semiBold]: Manrope_600SemiBold,
     [manropeFontFamilies.bold]: Manrope_700Bold,
   });
+  const [queryClient] = useState(() => new QueryClient());
 
   return (
-    <AuthProvider>
-      <RootLayoutContent fontError={fontError} fontsLoaded={fontsLoaded} />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RootLayoutContent fontError={fontError} fontsLoaded={fontsLoaded} />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -43,8 +47,10 @@ function RootLayoutContent({
   fontError,
   fontsLoaded,
 }: RootLayoutContentProps) {
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const previousScreenStatusStyle = useRef<'dark' | 'light'>('dark');
+  const previousUserIdRef = useRef<string | null>(null);
   const [hasHiddenSplash, setHasHiddenSplash] = useState(false);
   const {
     accountStatus,
@@ -55,7 +61,9 @@ function RootLayoutContent({
     isCallbackProcessing,
     isSigningOut,
     signOutRevision,
+    user,
   } = useAuth();
+  const userId = isDevelopmentBypass ? null : (user?.id ?? null);
   const handledSignOutRevisionRef = useRef(signOutRevision);
 
   // Single owner of post-logout navigation, run after signed-out state commits.
@@ -84,6 +92,17 @@ function RootLayoutContent({
     hasHiddenSplash,
     isInitializing,
   ]);
+
+  useEffect(() => {
+    const previousUserId = previousUserIdRef.current;
+    if (previousUserId === userId) {
+      return;
+    }
+
+    previousUserIdRef.current = userId;
+    void queryClient.cancelQueries({ queryKey: ['projects'] });
+    queryClient.removeQueries({ queryKey: ['projects'] });
+  }, [queryClient, userId]);
 
   if ((!fontsLoaded && !fontError) || isInitializing) {
     return null;
