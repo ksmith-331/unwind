@@ -10,6 +10,7 @@ import { myPatternPreviewsQueryOptions } from '@/lib/discover-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 const SEARCH_ACTIONS: readonly SearchInputAction[] = [
   {
@@ -68,9 +69,7 @@ export default function LibraryPatternsRoute() {
       ) : isError ? (
         <View style={styles.errorState}>
           <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {error instanceof Error
-              ? error.message
-              : 'Unable to load your patterns.'}
+            {getUserFacingErrorMessage(error, 'Unable to load your patterns.')}
           </AppText>
           <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
         </View>

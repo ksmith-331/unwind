@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Tables } from '@/types/database.types';
 import type { InventoryThumbnail } from '@/types/inventory-preview';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type InventoryRow = Pick<
   Tables<'inventory_items'>,
@@ -152,7 +153,12 @@ async function requireAuthenticatedUser(expectedUserId: string) {
   } = await supabase.auth.getUser();
 
   if (error) {
-    throw new Error(`Failed to resolve authenticated user: ${error.message}`);
+    throw new Error(
+      getUserFacingErrorMessage(
+        error,
+        'Unable to verify your session. Please try again.',
+      ),
+    );
   }
 
   if (!user || user.id !== expectedUserId) {

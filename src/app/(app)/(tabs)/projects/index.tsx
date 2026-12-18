@@ -9,6 +9,7 @@ import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
 import { inProgressProjectsQueryOptions } from '@/lib/projects-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 export default function ProjectsInProgressRoute() {
   const [query, setQuery] = useState('');
@@ -61,9 +62,10 @@ export default function ProjectsInProgressRoute() {
           contentContainerStyle={styles.emptyState}
           keyboardShouldPersistTaps="handled">
           <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {error instanceof Error
-              ? error.message
-              : 'Unable to load in-progress projects.'}
+            {getUserFacingErrorMessage(
+              error,
+              'Unable to load in-progress projects.',
+            )}
           </AppText>
           <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
         </ScrollView>

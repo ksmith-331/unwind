@@ -11,6 +11,7 @@ import { StreakCard } from '@/components/streak-card';
 import { userStatisticsQueryOptions } from '@/lib/statistics-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { getStreakMessage } from '@/utils/streak-message';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 import { theme } from '@/theme';
 
 const MOCK_RESUME_DESTINATION = '/projects';
@@ -96,7 +97,7 @@ export default function LandingRoute() {
               />
               {isError ? (
                 <AppText accessibilityLiveRegion="polite" style={styles.streakError} variant="caption">
-                  {error instanceof Error ? error.message : 'Unable to load streak.'}
+                  {getUserFacingErrorMessage(error, 'Unable to load streak.')}
                 </AppText>
               ) : null}
 

@@ -9,6 +9,7 @@ import type { Enums, Tables } from '@/types/database.types';
 import type { PatternDetail, PatternDetailStatus } from '@/types/pattern-detail';
 import type { PublicationStatus } from '@/types/publication-status';
 import type { TutorialDetail, TutorialDetailStatus } from '@/types/tutorial-detail';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type ProjectStatus = Enums<'project_status'>;
 type ContentVisibility = Enums<'content_visibility'>;
@@ -381,7 +382,12 @@ async function requireAuthenticatedUser(expectedUserId: string) {
   } = await supabase.auth.getUser();
 
   if (error) {
-    throw new Error(`Failed to resolve authenticated user: ${error.message}`);
+    throw new Error(
+      getUserFacingErrorMessage(
+        error,
+        'Unable to verify your session. Please try again.',
+      ),
+    );
   }
 
   if (!user || user.id !== expectedUserId) {

@@ -19,6 +19,7 @@ import type { DetailAction } from '@/types/detail-action';
 import type { InventoryDetail } from '@/types/inventory-detail';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { INVENTORY_DETAIL_ACTIONS } from '@/utils/inventory-detail-actions';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type InternalPage = 'main' | 'notes' | 'restock';
 
@@ -72,7 +73,7 @@ export default function InventoryDetailRoute() {
   }, [inventoryItem]);
   const isLoadingDetail = isQueryEnabled && isPending;
   const detailErrorMessage =
-    error instanceof Error ? error.message : 'Unable to load inventory details.';
+    getUserFacingErrorMessage(error, 'Unable to load inventory details.');
   const [page, setPage] = useState<InternalPage>('main');
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 
 import { AppButton } from '@/components/app-button';
@@ -13,6 +14,7 @@ import { historyPreviewsQueryOptions } from '@/lib/history-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 export default function ProfileHistoryRoute() {
   const [searchText, setSearchText] = useState('');
@@ -33,6 +35,15 @@ export default function ProfileHistoryRoute() {
     ...historyPreviewsQueryOptions(userId),
     enabled: isQueryEnabled,
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isQueryEnabled) {
+        void refetch();
+      }
+    }, [isQueryEnabled, refetch]),
+  );
+
   const filteredHistory = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     if (query.length === 0) {
@@ -41,7 +52,7 @@ export default function ProfileHistoryRoute() {
     return historyItems.filter((item) =>
       item.title.toLowerCase().includes(query),
     );
-  }, [searchText]);
+  }, [historyItems, searchText]);
 
   return (
     <View style={styles.page}>
@@ -66,7 +77,7 @@ export default function ProfileHistoryRoute() {
       ) : isError ? (
         <View style={styles.emptyState}>
           <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {error instanceof Error ? error.message : 'Unable to load history.'}
+            {getUserFacingErrorMessage(error, 'Unable to load history.')}
           </AppText>
           <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
         </View>

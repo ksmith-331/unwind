@@ -14,6 +14,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 
+import { clearPrivateQueryCache } from '@/lib/private-query-cache';
 import { manropeFontFamilies } from '@/components/app-text';
 import { WovenBackground } from '@/components/woven-background';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
@@ -100,20 +101,7 @@ function RootLayoutContent({
     }
 
     previousUserIdRef.current = userId;
-    void queryClient.cancelQueries({ queryKey: ['projects'] });
-    queryClient.removeQueries({ queryKey: ['projects'] });
-    void queryClient.cancelQueries({ queryKey: ['discover'] });
-    queryClient.removeQueries({ queryKey: ['discover'] });
-    void queryClient.cancelQueries({ queryKey: ['content-detail'] });
-    queryClient.removeQueries({ queryKey: ['content-detail'] });
-    void queryClient.cancelQueries({ queryKey: ['profile'] });
-    queryClient.removeQueries({ queryKey: ['profile'] });
-    void queryClient.cancelQueries({ queryKey: ['inventory'] });
-    queryClient.removeQueries({ queryKey: ['inventory'] });
-    void queryClient.cancelQueries({ queryKey: ['history'] });
-    queryClient.removeQueries({ queryKey: ['history'] });
-    void queryClient.cancelQueries({ queryKey: ['statistics'] });
-    queryClient.removeQueries({ queryKey: ['statistics'] });
+    clearPrivateQueryCache(queryClient);
   }, [queryClient, userId]);
 
   if ((!fontsLoaded && !fontError) || isInitializing) {

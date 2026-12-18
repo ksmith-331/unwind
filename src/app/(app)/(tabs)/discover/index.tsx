@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 const SEARCH_ACTIONS: readonly SearchInputAction[] = [
   {
@@ -111,9 +112,10 @@ export default function DiscoverCreateRoute() {
             ) : isMyPatternsError ? (
               <View style={styles.personalErrorState}>
                 <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-                  {myPatternsError instanceof Error
-                    ? myPatternsError.message
-                    : 'Unable to load your patterns.'}
+                  {getUserFacingErrorMessage(
+                    myPatternsError,
+                    'Unable to load your patterns.',
+                  )}
                 </AppText>
                 <AppButton
                   label="Retry"
@@ -153,9 +155,7 @@ export default function DiscoverCreateRoute() {
         ) : isError ? (
           <View style={styles.errorState}>
             <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-              {error instanceof Error
-                ? error.message
-                : 'Unable to load patterns.'}
+              {getUserFacingErrorMessage(error, 'Unable to load patterns.')}
             </AppText>
             <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
           </View>

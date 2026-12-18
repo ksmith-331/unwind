@@ -29,6 +29,7 @@ import type { DetailAction, DetailActionId } from '@/types/detail-action';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolvePatternDetailActions } from '@/utils/pattern-detail-actions';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type InternalPage = 'main' | 'description' | 'reviews';
 
@@ -310,9 +311,7 @@ export default function PatternDetailRoute() {
       ) : isError ? (
         <View style={styles.unavailable}>
           <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {error instanceof Error
-              ? error.message
-              : 'Unable to load pattern detail.'}
+            {getUserFacingErrorMessage(error, 'Unable to load pattern detail.')}
           </AppText>
           <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
         </View>

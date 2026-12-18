@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import type { Database } from '@/types/database.types';
 import type { UserStatistics } from '@/types/user-statistics';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type StatisticsRpcPayload = {
   daily_streak: number;
@@ -85,7 +86,12 @@ async function requireAuthenticatedUser(expectedUserId: string) {
   } = await supabase.auth.getUser();
 
   if (error) {
-    throw new Error(`Failed to resolve authenticated user: ${error.message}`);
+    throw new Error(
+      getUserFacingErrorMessage(
+        error,
+        'Unable to verify your session. Please try again.',
+      ),
+    );
   }
 
   if (!user || user.id !== expectedUserId) {

@@ -12,6 +12,7 @@ import { Screen } from '@/components/screen';
 import { currentUserIdentityQueryOptions } from '@/lib/profile-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 const PROFILE_DESTINATIONS = [
   {
@@ -61,7 +62,7 @@ export default function ProfileHomeRoute() {
   const isMissingProfile = isQueryEnabled && !isLoadingIdentity && !isError && identity === null;
   const showAvatarImage = Boolean(identity?.avatarUrl);
   const profileErrorMessage =
-    error instanceof Error ? error.message : 'Unable to load your profile identity.';
+    getUserFacingErrorMessage(error, 'Unable to load your profile identity.');
 
   return (
     <Screen

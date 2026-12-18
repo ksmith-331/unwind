@@ -26,6 +26,7 @@ import type { DetailAction, DetailActionId } from '@/types/detail-action';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolveTutorialDetailActions } from '@/utils/tutorial-detail-actions';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type InternalPage = 'main' | 'description' | 'reviews';
 
@@ -284,9 +285,7 @@ export default function TutorialDetailRoute() {
       ) : isError ? (
         <View style={styles.unavailable}>
           <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {error instanceof Error
-              ? error.message
-              : 'Unable to load tutorial detail.'}
+            {getUserFacingErrorMessage(error, 'Unable to load tutorial detail.')}
           </AppText>
           <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
         </View>

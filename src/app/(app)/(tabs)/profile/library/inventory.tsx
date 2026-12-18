@@ -10,6 +10,7 @@ import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
 import { inventoryCollectionQueryOptions } from '@/lib/inventory-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 export default function LibraryInventoryRoute() {
   const [searchText, setSearchText] = useState('');
@@ -65,9 +66,7 @@ export default function LibraryInventoryRoute() {
           ) : isError ? (
             <View style={styles.errorState}>
               <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-                {error instanceof Error
-                  ? error.message
-                  : 'Unable to load inventory.'}
+                {getUserFacingErrorMessage(error, 'Unable to load inventory.')}
               </AppText>
               <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
             </View>

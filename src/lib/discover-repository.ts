@@ -4,6 +4,7 @@ import type { Enums } from '@/types/database.types';
 import type { DifficultyLevel, PatternPreview } from '@/types/pattern-preview';
 import type { Tables } from '@/types/database.types';
 import type { ContinueTutorialPreview, TutorialPreview } from '@/types/tutorial-preview';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type DiscoverKind = 'pattern' | 'tutorial';
 
@@ -458,7 +459,12 @@ async function requireAuthenticatedUser(expectedUserId: string) {
   } = await supabase.auth.getUser();
 
   if (error) {
-    throw new Error(`Failed to resolve authenticated user: ${error.message}`);
+    throw new Error(
+      getUserFacingErrorMessage(
+        error,
+        'Unable to verify your session. Please try again.',
+      ),
+    );
   }
 
   if (!user || user.id !== expectedUserId) {

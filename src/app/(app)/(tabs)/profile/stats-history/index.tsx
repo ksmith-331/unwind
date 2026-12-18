@@ -9,6 +9,7 @@ import { userStatisticsQueryOptions } from '@/lib/statistics-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getStreakMessage } from '@/utils/streak-message';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 function getDayLabel(days: number) {
   return `${days} ${days === 1 ? 'day' : 'days'}`;
@@ -69,7 +70,7 @@ export default function ProfileStatsRoute() {
           ) : isError ? (
             <View style={styles.errorState}>
               <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="bodySmall">
-                {error instanceof Error ? error.message : 'Unable to load statistics.'}
+                {getUserFacingErrorMessage(error, 'Unable to load statistics.')}
               </AppText>
               <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
             </View>

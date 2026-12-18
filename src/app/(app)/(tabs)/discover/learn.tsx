@@ -18,6 +18,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import type { TutorialPreview } from '@/types/tutorial-preview';
 import { getPreviewAccent } from '@/utils/preview-accent';
+import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 const SEARCH_ACTIONS: readonly SearchInputAction[] = [
   {
@@ -198,9 +199,10 @@ export default function DiscoverLearnRoute() {
             isLoading={isQueryEnabled && isContinuePending}
             errorMessage={
               isContinueError
-                ? (continueError instanceof Error
-                    ? continueError.message
-                    : 'Unable to load tutorials in progress.')
+                ? getUserFacingErrorMessage(
+                    continueError,
+                    'Unable to load tutorials in progress.',
+                  )
                 : null
             }
             onRetry={() => void refetchContinue()}
@@ -216,9 +218,10 @@ export default function DiscoverLearnRoute() {
             isLoading={isQueryEnabled && isMyTutorialsPending}
             errorMessage={
               isMyTutorialsError
-                ? (myTutorialsError instanceof Error
-                    ? myTutorialsError.message
-                    : 'Unable to load your tutorials.')
+                ? getUserFacingErrorMessage(
+                    myTutorialsError,
+                    'Unable to load your tutorials.',
+                  )
                 : null
             }
             onRetry={() => void refetchMyTutorials()}
@@ -241,9 +244,7 @@ export default function DiscoverLearnRoute() {
         ) : isError ? (
           <View style={styles.errorState}>
             <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-              {error instanceof Error
-                ? error.message
-                : 'Unable to load tutorials.'}
+              {getUserFacingErrorMessage(error, 'Unable to load tutorials.')}
             </AppText>
             <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
           </View>
