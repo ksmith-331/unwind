@@ -1,12 +1,16 @@
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { ProfileMenuCard } from '@/components/profile-menu-card';
 import { Screen } from '@/components/screen';
-import { currentUserPreview } from '@/mocks/current-user-preview';
+import { currentUserIdentityQueryOptions } from '@/lib/profile-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 
 const PROFILE_DESTINATIONS = [
@@ -35,6 +39,29 @@ const PROFILE_ICON = {
 
 export default function ProfileHomeRoute() {
   const insets = useSafeAreaInsets();
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: identity,
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...currentUserIdentityQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const displayEmail = identity?.email ?? user?.email ?? '';
+  const isLoadingIdentity = isQueryEnabled && isPending;
+  const isMissingProfile = isQueryEnabled && !isLoadingIdentity && !isError && identity === null;
+  const showAvatarImage = Boolean(identity?.avatarUrl);
+  const profileErrorMessage =
+    error instanceof Error ? error.message : 'Unable to load your profile identity.';
 
   return (
     <Screen
@@ -60,20 +87,45 @@ export default function ProfileHomeRoute() {
               accessible
               accessibilityLabel="Profile picture"
               style={styles.avatar}>
-              <SymbolView
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                name={PROFILE_ICON}
-                size={48}
-                tintColor={theme.colors.navigation}
-              />
+              {showAvatarImage ? (
+                <Image
+                  accessibilityLabel="Profile picture"
+                  contentFit="cover"
+                  source={{ uri: identity?.avatarUrl ?? '' }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <SymbolView
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  name={PROFILE_ICON}
+                  size={48}
+                  tintColor={theme.colors.navigation}
+                />
+              )}
             </View>
             <AppText style={styles.username} variant="heading3">
-              {currentUserPreview.username}
+              {isLoadingIdentity
+                ? 'Loading profile…'
+                : identity?.username ?? 'Profile unavailable'}
             </AppText>
-            <AppText color="primaryText" style={styles.email} variant="body">
-              {currentUserPreview.email}
-            </AppText>
+            {displayEmail ? (
+              <AppText color="primaryText" style={styles.email} variant="body">
+                {displayEmail}
+              </AppText>
+            ) : null}
+            {isError ? (
+              <View style={styles.identityMessage}>
+                <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+                  {profileErrorMessage}
+                </AppText>
+                <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+              </View>
+            ) : isMissingProfile ? (
+              <AppText accessibilityLiveRegion="polite" style={styles.missingProfileText} variant="body">
+                Your profile record is unavailable.
+              </AppText>
+            ) : null}
           </View>
           <View style={styles.destinations}>
             {PROFILE_DESTINATIONS.map((destination) => (
@@ -156,12 +208,32 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     width: 104,
   },
+  avatarImage: {
+    borderRadius: theme.radii.pill,
+    height: '100%',
+    width: '100%',
+  },
   username: {
     textAlign: 'center',
   },
   email: {
     marginTop: theme.spacing[1],
     textAlign: 'center',
+  },
+  identityMessage: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    marginTop: theme.spacing[3],
+  },
+  missingProfileText: {
+    marginTop: theme.spacing[3],
+    textAlign: 'center',
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
   destinations: {
     gap: 28,

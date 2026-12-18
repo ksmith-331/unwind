@@ -92,6 +92,9 @@ Only the project URL and publishable client key belong in Expo. `EXPO_PUBLIC_`
 values are bundled into the client; a `service_role` key, Supabase CLI token,
 database password, JWT signing secret, or credential-bearing connection string
 must never be put in Expo configuration or source.
+`EXPO_PUBLIC_SUPABASE_PROFILE_AVATAR_BUCKET` is optional and is used only to
+resolve `profiles.avatar_path` into a temporary Storage URL on Profile Home;
+when unset, avatar display falls back to the default icon.
 
 The client validates those values during initialization and configures
 persistent sessions, automatic token refresh, and URL-session detection off.
