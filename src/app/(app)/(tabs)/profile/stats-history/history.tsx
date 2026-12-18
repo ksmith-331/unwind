@@ -1,18 +1,38 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { HistoryPreviewCard } from '@/components/history-preview-card';
 import {
   SEARCH_FILTER_ICON,
   SearchInput,
 } from '@/components/search-input';
-import { historyItems } from '@/mocks/history-items';
+import { historyPreviewsQueryOptions } from '@/lib/history-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
 
 export default function ProfileHistoryRoute() {
   const [searchText, setSearchText] = useState('');
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: historyItems = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...historyPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
   const filteredHistory = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     if (query.length === 0) {
@@ -39,7 +59,18 @@ export default function ProfileHistoryRoute() {
           value={searchText}
         />
       </View>
-      {filteredHistory.length > 0 ? (
+      {isQueryEnabled && isPending ? (
+        <View style={styles.emptyState}>
+          <AppText variant="body">Loading history…</AppText>
+        </View>
+      ) : isError ? (
+        <View style={styles.emptyState}>
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {error instanceof Error ? error.message : 'Unable to load history.'}
+          </AppText>
+          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+        </View>
+      ) : filteredHistory.length > 0 ? (
         <ScrollView
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -54,7 +85,11 @@ export default function ProfileHistoryRoute() {
         </ScrollView>
       ) : (
         <View style={styles.emptyState}>
-          <AppText variant="body">No history items found</AppText>
+          <AppText variant="body">
+            {isQueryEnabled
+              ? 'No history items found'
+              : 'Sign in with a real account to view your history.'}
+          </AppText>
         </View>
       )}
     </View>
@@ -78,5 +113,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
+    rowGap: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });
