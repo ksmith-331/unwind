@@ -5,6 +5,7 @@ import { discoverQueryKeys } from '@/lib/discover-queries';
 import { historyQueryKeys } from '@/lib/history-queries';
 import { mutateContentState, type ContentKind, type ContentStateMutationAction } from '@/lib/content-state-mutation-repository';
 import { projectsQueryKeys } from '@/lib/projects-queries';
+import { statisticsQueryKeys } from '@/lib/statistics-queries';
 
 type MutateContentStateVariables = {
   userId: string;
@@ -31,6 +32,9 @@ export function useContentStateMutation() {
         }),
         queryClient.invalidateQueries({
           queryKey: historyQueryKeys.previews(variables.userId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: statisticsQueryKeys.user(variables.userId),
         }),
         queryClient.invalidateQueries({
           queryKey:

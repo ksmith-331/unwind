@@ -231,6 +231,13 @@ remain enforced by Supabase Auth; the client requires only a password and a
 matching confirmation. Reauthentication-required responses are surfaced
 without a client-side workaround.
 
+Daily streak tracking uses the authenticated RPC
+`public.record_daily_activity(user_timezone text)`, which derives the caller
+from `auth.uid()`, validates the supplied IANA timezone, uses server time as
+the authority, and updates `user_stats` atomically. The app attempts this after
+account status reaches ready and when returning to foreground; failures are
+non-blocking for navigation/authentication.
+
 Custom Gmail SMTP is configured only in hosted UnWind-Dev. Its App Password
 must never appear in source code, environment files, documentation, or chat.
 No hosted Auth redirect or SMTP configuration is changed by this

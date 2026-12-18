@@ -1,12 +1,15 @@
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
+import { AppText } from '@/components/app-text';
 import { getMainNavigationBarHeight, MainNavigationBar } from '@/components/main-navigation-bar';
 import { Screen } from '@/components/screen';
 import { StreakCard } from '@/components/streak-card';
-import { userStatsPreview } from '@/mocks/user-stats-preview';
+import { userStatisticsQueryOptions } from '@/lib/statistics-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { getStreakMessage } from '@/utils/streak-message';
 import { theme } from '@/theme';
 
@@ -24,6 +27,26 @@ export default function LandingRoute() {
   );
   const illustrationWidth = illustrationHeight * (750 / 666);
   const topPadding = compact ? theme.spacing[2] : theme.spacing[4];
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: userStats,
+    error,
+    isError,
+    isPending,
+  } = useQuery({
+    ...userStatisticsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const streakCount = userStats?.dailyStreak ?? 0;
+  const streakMessage = isQueryEnabled && isPending
+    ? 'Loading streak...'
+    : getStreakMessage(streakCount);
 
   return (
     <View style={styles.root}>
@@ -65,12 +88,17 @@ export default function LandingRoute() {
             />
             <View style={styles.contentColumn}>
               <StreakCard
-                accessibilityLabel={`Daily streak: ${userStatsPreview.dailyStreak} days. ${getStreakMessage(userStatsPreview.dailyStreak)}`}
+                accessibilityLabel={`Daily streak: ${streakCount} days. ${streakMessage}`}
                 compact={compact}
-                message={getStreakMessage(userStatsPreview.dailyStreak)}
-                streakCount={userStatsPreview.dailyStreak}
+                message={streakMessage}
+                streakCount={streakCount}
                 style={[styles.streakCard, compact && styles.compactStreakCard]}
               />
+              {isError ? (
+                <AppText accessibilityLiveRegion="polite" style={styles.streakError} variant="caption">
+                  {error instanceof Error ? error.message : 'Unable to load streak.'}
+                </AppText>
+              ) : null}
 
               <AppButton
                 accessibilityLabel="Pick up where you left off and open Projects"
@@ -159,6 +187,10 @@ const styles = StyleSheet.create({
   },
   compactStreakCard: {
     marginTop: theme.spacing[4],
+  },
+  streakError: {
+    marginTop: theme.spacing[2],
+    textAlign: 'center',
   },
   resumeButton: {
     alignSelf: 'center',

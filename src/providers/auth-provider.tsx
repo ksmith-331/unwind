@@ -7,6 +7,7 @@ import {
   type User,
 } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -17,7 +18,10 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
+import { AppState } from 'react-native';
 
+import { recordDailyActivity } from '@/lib/statistics-repository';
+import { statisticsQueryKeys } from '@/lib/statistics-queries';
 import { supabase } from '@/lib/supabase';
 
 const sessionRestoreError =
@@ -160,6 +164,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [isCallbackProcessing, setIsCallbackProcessing] = useState(false);
@@ -184,6 +189,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     email: string;
     retryAt: number;
   } | null>(null);
+  const streakUpdateInFlightRef = useRef(false);
+  const lastDailyActivityKeyRef = useRef<string | null>(null);
 
   const clearLocalAuthSession = useCallback(async () => {
     resendCooldownRef.current = null;
@@ -340,10 +347,64 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const sessionUserId = session?.user.id ?? null;
   const emailConfirmedAt = session?.user.email_confirmed_at ?? null;
 
+  const trackDailyActivity = useCallback(
+    async (source: 'session' | 'foreground') => {
+      if (
+        !sessionUserId ||
+        accountStatus !== 'ready' ||
+        isDevelopmentBypass ||
+        isSigningOut
+      ) {
+        return;
+      }
+
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!timeZone) {
+        if (__DEV__) {
+          console.info('Skipped daily activity tracking: missing device time zone.', {
+            source,
+          });
+        }
+        return;
+      }
+
+      const localDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+      }).format(new Date());
+      const trackingKey = `${sessionUserId}:${localDate}`;
+      if (
+        streakUpdateInFlightRef.current ||
+        lastDailyActivityKeyRef.current === trackingKey
+      ) {
+        return;
+      }
+
+      streakUpdateInFlightRef.current = true;
+      try {
+        await recordDailyActivity(sessionUserId, timeZone);
+        lastDailyActivityKeyRef.current = trackingKey;
+        await queryClient.invalidateQueries({
+          queryKey: statisticsQueryKeys.user(sessionUserId),
+        });
+      } catch (error) {
+        if (__DEV__) {
+          console.info('Daily activity tracking failed.', {
+            source,
+            error: getErrorCode(error),
+          });
+        }
+      } finally {
+        streakUpdateInFlightRef.current = false;
+      }
+    },
+    [accountStatus, isDevelopmentBypass, isSigningOut, queryClient, sessionUserId],
+  );
+
   useEffect(() => {
     if (!sessionUserId) {
       setAccountStatus('signed-out');
       setAccountStatusError(null);
+      lastDailyActivityKeyRef.current = null;
       return;
     }
 
@@ -397,6 +458,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
     isPasswordRecovery,
     sessionUserId,
   ]);
+
+  useEffect(() => {
+    if (accountStatus !== 'ready') {
+      return;
+    }
+
+    void trackDailyActivity('session');
+  }, [accountStatus, trackDailyActivity]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void trackDailyActivity('foreground');
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [trackDailyActivity]);
 
   const enterDevelopmentBypass = useCallback(() => {
     if (__DEV__) {
