@@ -1,6 +1,9 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import {
+  fetchContinueTutorialPreviews,
+  fetchMyPatternPreviews,
+  fetchMyTutorialPreviews,
   fetchPublishedPatternContent,
   fetchPublishedPatternPreviews,
   fetchPublishedTutorialContent,
@@ -17,6 +20,12 @@ export const discoverQueryKeys = {
     [...discoverQueryKeys.all, 'published-pattern-content', userId] as const,
   publishedTutorialContent: (userId: string) =>
     [...discoverQueryKeys.all, 'published-tutorial-content', userId] as const,
+  myPatternPreviews: (userId: string) =>
+    [...discoverQueryKeys.all, 'my-pattern-previews', userId] as const,
+  myTutorialPreviews: (userId: string) =>
+    [...discoverQueryKeys.all, 'my-tutorial-previews', userId] as const,
+  continueTutorialPreviews: (userId: string) =>
+    [...discoverQueryKeys.all, 'continue-tutorial-previews', userId] as const,
 };
 
 export function publishedPatternPreviewsQueryOptions(userId: string) {
@@ -47,6 +56,30 @@ export function publishedTutorialContentQueryOptions(userId: string) {
   return queryOptions({
     queryKey: discoverQueryKeys.publishedTutorialContent(userId),
     queryFn: () => fetchPublishedTutorialContent(userId),
+    enabled: userId.length > 0,
+  });
+}
+
+export function myPatternPreviewsQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: discoverQueryKeys.myPatternPreviews(userId),
+    queryFn: () => fetchMyPatternPreviews(userId),
+    enabled: userId.length > 0,
+  });
+}
+
+export function myTutorialPreviewsQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: discoverQueryKeys.myTutorialPreviews(userId),
+    queryFn: () => fetchMyTutorialPreviews(userId),
+    enabled: userId.length > 0,
+  });
+}
+
+export function continueTutorialPreviewsQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: discoverQueryKeys.continueTutorialPreviews(userId),
+    queryFn: () => fetchContinueTutorialPreviews(userId),
     enabled: userId.length > 0,
   });
 }

@@ -9,8 +9,10 @@ import { AppText } from '@/components/app-text';
 import { PatternPreviewCard } from '@/components/pattern-preview-card';
 import { PatternThumbnail } from '@/components/pattern-thumbnail';
 import { SEARCH_FILTER_ICON, SearchInput, type SearchInputAction } from '@/components/search-input';
-import { myPatterns } from '@/mocks/discover-patterns';
-import { publishedPatternPreviewsQueryOptions } from '@/lib/discover-queries';
+import {
+  myPatternPreviewsQueryOptions,
+  publishedPatternPreviewsQueryOptions,
+} from '@/lib/discover-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
@@ -31,6 +33,16 @@ export default function DiscoverCreateRoute() {
     isAuthenticated &&
     !isDevelopmentBypass &&
     userId.length > 0;
+  const {
+    data: myPatterns = [],
+    error: myPatternsError,
+    isError: isMyPatternsError,
+    isPending: isMyPatternsPending,
+    refetch: refetchMyPatterns,
+  } = useQuery({
+    ...myPatternPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
   const {
     data: communityPatterns = [],
     error,
@@ -55,6 +67,7 @@ export default function DiscoverCreateRoute() {
     !isLoadingPatterns &&
     !isError &&
     visiblePatterns.length === 0;
+  const isLoadingMyPatterns = isQueryEnabled && isMyPatternsPending;
 
   return (
     <ScrollView
@@ -91,13 +104,38 @@ export default function DiscoverCreateRoute() {
             contentContainerStyle={styles.thumbnailList}
             horizontal
             showsHorizontalScrollIndicator={false}>
-            {myPatterns.map((pattern, index) => (
-              <PatternThumbnail
-                accent={getPreviewAccent(index + 1)}
-                key={pattern.id}
-                pattern={pattern}
-              />
-            ))}
+            {isLoadingMyPatterns ? (
+              <AppText style={styles.personalMessage} variant="body">
+                Loading your patterns…
+              </AppText>
+            ) : isMyPatternsError ? (
+              <View style={styles.personalErrorState}>
+                <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+                  {myPatternsError instanceof Error
+                    ? myPatternsError.message
+                    : 'Unable to load your patterns.'}
+                </AppText>
+                <AppButton
+                  label="Retry"
+                  onPress={() => void refetchMyPatterns()}
+                  style={styles.retryButton}
+                />
+              </View>
+            ) : myPatterns.length > 0 ? (
+              myPatterns.map((pattern, index) => (
+                <PatternThumbnail
+                  accent={getPreviewAccent(index + 1)}
+                  key={pattern.id}
+                  pattern={pattern}
+                />
+              ))
+            ) : (
+              <AppText style={styles.personalMessage} variant="body">
+                {isQueryEnabled
+                  ? "You haven't created any patterns yet."
+                  : 'Sign in with a real account to view your patterns.'}
+              </AppText>
+            )}
           </ScrollView>
         </AppCard>
       )}
@@ -171,6 +209,17 @@ const styles = StyleSheet.create({
   thumbnailList: {
     alignItems: 'center',
     gap: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+  },
+  personalErrorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    minHeight: 60,
+    paddingVertical: theme.spacing[1],
+  },
+  personalMessage: {
+    minHeight: 60,
+    paddingHorizontal: theme.spacing[1],
     paddingVertical: theme.spacing[1],
   },
   communitySection: {

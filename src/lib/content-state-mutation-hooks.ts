@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { contentDetailQueryKeys } from '@/lib/content-detail-queries';
+import { discoverQueryKeys } from '@/lib/discover-queries';
 import { mutateContentState, type ContentKind, type ContentStateMutationAction } from '@/lib/content-state-mutation-repository';
 import { projectsQueryKeys } from '@/lib/projects-queries';
 
@@ -23,6 +24,9 @@ export function useContentStateMutation() {
         }),
         queryClient.invalidateQueries({
           queryKey: projectsQueryKeys.saved(variables.userId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: discoverQueryKeys.continueTutorialPreviews(variables.userId),
         }),
         queryClient.invalidateQueries({
           queryKey:

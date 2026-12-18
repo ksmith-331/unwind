@@ -1,8 +1,9 @@
 import { getContentMedia } from '@/mocks/content-media';
 import { supabase } from '@/lib/supabase';
+import type { Enums } from '@/types/database.types';
 import type { DifficultyLevel, PatternPreview } from '@/types/pattern-preview';
 import type { Tables } from '@/types/database.types';
-import type { TutorialPreview } from '@/types/tutorial-preview';
+import type { ContinueTutorialPreview, TutorialPreview } from '@/types/tutorial-preview';
 
 type DiscoverKind = 'pattern' | 'tutorial';
 
@@ -28,6 +29,11 @@ type PatternRow = Pick<
   projectSubtype: Pick<Tables<'project_subtypes'>, 'name'> | null;
 };
 
+type PersonalPatternRow = Pick<
+  Tables<'patterns'>,
+  'id' | 'name' | 'difficulty' | 'preview_media_path'
+>;
+
 type TutorialRow = Pick<
   Tables<'tutorials'>,
   | 'id'
@@ -38,6 +44,18 @@ type TutorialRow = Pick<
 > & {
   projectType: Pick<Tables<'project_types'>, 'name'> | null;
   projectSubtype: Pick<Tables<'project_subtypes'>, 'name'> | null;
+};
+
+type PersonalTutorialRow = Pick<
+  Tables<'tutorials'>,
+  'id' | 'name' | 'difficulty' | 'preview_media_path'
+>;
+
+type UserTutorialRow = Pick<
+  Tables<'user_tutorials'>,
+  'status' | 'percent_progress'
+> & {
+  tutorial: PersonalTutorialRow | null;
 };
 
 type PatternAuthorDisplayRow = Pick<
@@ -82,6 +100,8 @@ export type DiscoverTutorialContent = {
   reviewCount: number;
   averageRating: number | null;
 };
+
+type ProjectStatus = Enums<'project_status'>;
 
 export async function fetchPublishedPatternContent(
   userId: string,
@@ -159,6 +179,73 @@ export async function fetchPublishedTutorialPreviews(
   return content.map((item) => item.preview);
 }
 
+export async function fetchMyPatternPreviews(
+  userId: string,
+): Promise<PatternPreview[]> {
+  await requireAuthenticatedUser(userId);
+
+  const { data: patternRows, error } = await supabase
+    .from('patterns')
+    .select('id, name, difficulty, preview_media_path')
+    .eq('created_by', userId)
+    .is('archived_at', null)
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load your patterns: ${error.message}`);
+  }
+
+  return (patternRows as PersonalPatternRow[]).map((row) => mapPatternPreview(row));
+}
+
+export async function fetchMyTutorialPreviews(
+  userId: string,
+): Promise<TutorialPreview[]> {
+  await requireAuthenticatedUser(userId);
+
+  const { data: tutorialRows, error } = await supabase
+    .from('tutorials')
+    .select('id, name, difficulty, preview_media_path')
+    .eq('created_by', userId)
+    .is('archived_at', null)
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load your tutorials: ${error.message}`);
+  }
+
+  return (tutorialRows as PersonalTutorialRow[]).map((row) =>
+    mapTutorialPreview(row),
+  );
+}
+
+export async function fetchContinueTutorialPreviews(
+  userId: string,
+): Promise<ContinueTutorialPreview[]> {
+  await requireAuthenticatedUser(userId);
+
+  const { data: userTutorialRows, error } = await supabase
+    .from('user_tutorials')
+    .select(
+      'status, percent_progress, tutorial:tutorials!inner(id, name, difficulty, preview_media_path)',
+    )
+    .eq('user_id', userId)
+    .eq('status', 'IN_PROGRESS')
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load tutorials in progress: ${error.message}`);
+  }
+
+  return (userTutorialRows as UserTutorialRow[]).map((row) => {
+    assertTutorialRow(row.tutorial);
+    return {
+      ...mapTutorialPreview(row.tutorial),
+      progress: normalizeProgress(row.status, row.percent_progress),
+    };
+  });
+}
+
 function mapDiscoverContent(
   kind: 'pattern',
   row: PatternRow,
@@ -193,6 +280,44 @@ function mapDiscoverContent(
     reviewCount: normalizeReviewCount(reviewSummary?.review_count),
     averageRating: normalizeAverageRating(reviewSummary?.average_rating),
   };
+}
+
+function mapPatternPreview(
+  row: Pick<PersonalPatternRow, 'id' | 'name' | 'difficulty'>,
+) {
+  return {
+    id: row.id,
+    title: row.name,
+    difficulty: normalizeDifficulty(row.difficulty),
+    thumbnail: getContentMedia('pattern', row.id),
+  } satisfies PatternPreview;
+}
+
+function mapTutorialPreview(
+  row: Pick<PersonalTutorialRow, 'id' | 'name' | 'difficulty'>,
+) {
+  return {
+    id: row.id,
+    title: row.name,
+    difficulty: normalizeDifficulty(row.difficulty),
+    thumbnail: getContentMedia('tutorial', row.id),
+  } satisfies TutorialPreview;
+}
+
+function normalizeProgress(status: ProjectStatus, percentProgress: number): number {
+  if (status !== 'IN_PROGRESS' || !Number.isFinite(percentProgress)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(100, Math.round(percentProgress)));
+}
+
+function assertTutorialRow(
+  tutorial: PersonalTutorialRow | null,
+): asserts tutorial is PersonalTutorialRow {
+  if (!tutorial) {
+    throw new Error('Missing readable tutorial row for user tutorial state.');
+  }
 }
 
 async function fetchPatternAuthorDisplay(patternIds: readonly string[]) {

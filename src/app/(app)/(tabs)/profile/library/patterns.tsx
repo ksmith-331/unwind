@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { PatternPreviewCard } from '@/components/pattern-preview-card';
 import { SEARCH_FILTER_ICON, SearchInput, type SearchInputAction } from '@/components/search-input';
-import { profilePatterns } from '@/mocks/profile-patterns';
+import { myPatternPreviewsQueryOptions } from '@/lib/discover-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import { getPreviewAccent } from '@/utils/preview-accent';
 
@@ -17,16 +20,34 @@ const SEARCH_ACTIONS: readonly SearchInputAction[] = [
 
 export default function LibraryPatternsRoute() {
   const [query, setQuery] = useState('');
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: myPatterns = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...myPatternPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const isLoadingPatterns = isQueryEnabled && isPending;
   const filteredPatterns = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     if (!normalizedQuery) {
-      return profilePatterns;
+      return myPatterns;
     }
 
-    return profilePatterns.filter((pattern) =>
+    return myPatterns.filter((pattern) =>
       pattern.title.toLowerCase().includes(normalizedQuery),
     );
-  }, [query]);
+  }, [myPatterns, query]);
 
   return (
     <ScrollView
@@ -40,7 +61,20 @@ export default function LibraryPatternsRoute() {
         trailingActions={SEARCH_ACTIONS}
         value={query}
       />
-      {filteredPatterns.length > 0 ? (
+      {isLoadingPatterns ? (
+        <AppText style={styles.emptyMessage} variant="body">
+          Loading your patterns…
+        </AppText>
+      ) : isError ? (
+        <View style={styles.errorState}>
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {error instanceof Error
+              ? error.message
+              : 'Unable to load your patterns.'}
+          </AppText>
+          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+        </View>
+      ) : filteredPatterns.length > 0 ? (
         <View style={styles.patternList}>
           {filteredPatterns.map((pattern, index) => (
             <PatternPreviewCard
@@ -52,7 +86,9 @@ export default function LibraryPatternsRoute() {
         </View>
       ) : (
         <AppText style={styles.emptyMessage} variant="body">
-          No patterns found
+          {isQueryEnabled
+            ? 'No patterns found'
+            : 'Sign in with a real account to view your patterns.'}
         </AppText>
       )}
     </ScrollView>
@@ -70,8 +106,18 @@ const styles = StyleSheet.create({
   patternList: {
     gap: theme.spacing[4],
   },
+  errorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
   emptyMessage: {
     paddingHorizontal: theme.spacing[1],
     paddingVertical: theme.spacing[3],
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });

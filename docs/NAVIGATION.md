@@ -90,9 +90,9 @@ pressable previews:
 - My Tutorials -> `/profile/library/tutorials`
 - Continue -> `/projects` (In Progress)
 
-Continue currently includes Guide to Alpha Patterns (`community-guide-alpha-patterns`),
-an in-progress Tutorial at 71%. A future Continue destination may filter
-In Progress to Tutorials; the current destination does not apply that filter.
+Discover Learn > Continue is populated from the authenticated user's
+in-progress Tutorials and currently navigates to `/projects` (In Progress).
+A future Continue destination may filter In Progress to Tutorials directly.
 
 ## Profile destinations
 

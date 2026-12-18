@@ -10,10 +10,10 @@ import { SEARCH_FILTER_ICON, SearchInput, type SearchInputAction } from '@/compo
 import { TutorialPreviewCard } from '@/components/tutorial-preview-card';
 import { TutorialThumbnail } from '@/components/tutorial-thumbnail';
 import {
-  continueTutorials,
-  myTutorials,
-} from '@/mocks/discover-tutorials';
-import { publishedTutorialPreviewsQueryOptions } from '@/lib/discover-queries';
+  continueTutorialPreviewsQueryOptions,
+  myTutorialPreviewsQueryOptions,
+  publishedTutorialPreviewsQueryOptions,
+} from '@/lib/discover-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 import type { TutorialPreview } from '@/types/tutorial-preview';
@@ -32,6 +32,11 @@ type TutorialStripProps = {
   accentOffset: number;
   destination: '/profile/library/tutorials' | '/projects';
   accessibilityLabel: string;
+  isQueryEnabled: boolean;
+  isLoading: boolean;
+  errorMessage: string | null;
+  onRetry: () => void;
+  emptyMessage: string;
 };
 
 function TutorialStrip({
@@ -40,7 +45,58 @@ function TutorialStrip({
   accentOffset,
   destination,
   accessibilityLabel,
+  isQueryEnabled,
+  isLoading,
+  errorMessage,
+  onRetry,
+  emptyMessage,
 }: TutorialStripProps) {
+  const renderContent = () => {
+    if (isLoading) {
+      return (
+        <AppText style={styles.personalMessage} variant="body">
+          Loading…
+        </AppText>
+      );
+    }
+
+    if (errorMessage) {
+      return (
+        <View style={styles.personalErrorState}>
+          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+            {errorMessage}
+          </AppText>
+          <AppButton label="Retry" onPress={onRetry} style={styles.retryButton} />
+        </View>
+      );
+    }
+
+    if (tutorials.length === 0) {
+      return (
+        <AppText style={styles.personalMessage} variant="body">
+          {isQueryEnabled
+            ? emptyMessage
+            : 'Sign in with a real account to view this section.'}
+        </AppText>
+      );
+    }
+
+    return (
+      <ScrollView
+        contentContainerStyle={styles.thumbnailList}
+        horizontal
+        showsHorizontalScrollIndicator={false}>
+        {tutorials.map((tutorial, index) => (
+          <TutorialThumbnail
+            accent={getPreviewAccent(index + accentOffset)}
+            key={tutorial.id}
+            tutorial={tutorial}
+          />
+        ))}
+      </ScrollView>
+    );
+  };
+
   return (
     <AppCard style={styles.tutorialSection}>
       <Pressable
@@ -59,18 +115,7 @@ function TutorialStrip({
           </AppText>
         </View>
       </Pressable>
-      <ScrollView
-        contentContainerStyle={styles.thumbnailList}
-        horizontal
-        showsHorizontalScrollIndicator={false}>
-        {tutorials.map((tutorial, index) => (
-          <TutorialThumbnail
-            accent={getPreviewAccent(index + accentOffset)}
-            key={tutorial.id}
-            tutorial={tutorial}
-          />
-        ))}
-      </ScrollView>
+      {renderContent()}
     </AppCard>
   );
 }
@@ -84,6 +129,26 @@ export default function DiscoverLearnRoute() {
     isAuthenticated &&
     !isDevelopmentBypass &&
     userId.length > 0;
+  const {
+    data: myTutorials = [],
+    error: myTutorialsError,
+    isError: isMyTutorialsError,
+    isPending: isMyTutorialsPending,
+    refetch: refetchMyTutorials,
+  } = useQuery({
+    ...myTutorialPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const {
+    data: continueTutorials = [],
+    error: continueError,
+    isError: isContinueError,
+    isPending: isContinuePending,
+    refetch: refetchContinue,
+  } = useQuery({
+    ...continueTutorialPreviewsQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
   const {
     data: communityTutorials = [],
     error,
@@ -129,6 +194,17 @@ export default function DiscoverLearnRoute() {
             accessibilityLabel="View tutorials in progress"
             destination="/projects"
             title="Continue . . ."
+            isQueryEnabled={isQueryEnabled}
+            isLoading={isQueryEnabled && isContinuePending}
+            errorMessage={
+              isContinueError
+                ? (continueError instanceof Error
+                    ? continueError.message
+                    : 'Unable to load tutorials in progress.')
+                : null
+            }
+            onRetry={() => void refetchContinue()}
+            emptyMessage="No tutorials in progress yet."
             tutorials={continueTutorials}
           />
           <TutorialStrip
@@ -136,6 +212,17 @@ export default function DiscoverLearnRoute() {
             accessibilityLabel="View my Tutorials"
             destination="/profile/library/tutorials"
             title="My Tutorials"
+            isQueryEnabled={isQueryEnabled}
+            isLoading={isQueryEnabled && isMyTutorialsPending}
+            errorMessage={
+              isMyTutorialsError
+                ? (myTutorialsError instanceof Error
+                    ? myTutorialsError.message
+                    : 'Unable to load your tutorials.')
+                : null
+            }
+            onRetry={() => void refetchMyTutorials()}
+            emptyMessage="You haven't created any tutorials yet."
             tutorials={myTutorials}
           />
         </>
@@ -210,6 +297,17 @@ const styles = StyleSheet.create({
   thumbnailList: {
     alignItems: 'center',
     gap: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+  },
+  personalErrorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    minHeight: 60,
+    paddingVertical: theme.spacing[1],
+  },
+  personalMessage: {
+    minHeight: 60,
+    paddingHorizontal: theme.spacing[1],
     paddingVertical: theme.spacing[1],
   },
   communitySection: {

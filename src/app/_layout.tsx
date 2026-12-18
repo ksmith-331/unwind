@@ -102,6 +102,10 @@ function RootLayoutContent({
     previousUserIdRef.current = userId;
     void queryClient.cancelQueries({ queryKey: ['projects'] });
     queryClient.removeQueries({ queryKey: ['projects'] });
+    void queryClient.cancelQueries({ queryKey: ['discover'] });
+    queryClient.removeQueries({ queryKey: ['discover'] });
+    void queryClient.cancelQueries({ queryKey: ['content-detail'] });
+    queryClient.removeQueries({ queryKey: ['content-detail'] });
   }, [queryClient, userId]);
 
   if ((!fontsLoaded && !fontError) || isInitializing) {
