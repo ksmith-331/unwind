@@ -1,17 +1,14 @@
-import type { ImageSourcePropType } from 'react-native';
-
 export type InventoryDetail = {
   inventoryItemId: string;
   title: string;
-  brand: string;
-  color: string;
-  type: string;
-  size: string;
-  sku: string;
-  stockedAt: readonly string[];
-  notes: readonly string[];
+  brand: string | null;
+  color: string | null;
+  type: string | null;
+  size: string | null;
+  sku: string | null;
+  quantity: number | null;
+  unit: string | null;
+  notes: string | null;
   restockPreview: string;
   restockDetails: string;
-  primaryMedia: ImageSourcePropType;
-  secondaryMedia: ImageSourcePropType;
 };

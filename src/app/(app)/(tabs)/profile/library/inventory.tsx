@@ -1,19 +1,46 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { InventoryTile } from '@/components/inventory-tile';
 import { SEARCH_FILTER_ICON, SearchInput } from '@/components/search-input';
-import { inventoryItems } from '@/mocks/inventory-items';
+import { inventoryCollectionQueryOptions } from '@/lib/inventory-queries';
+import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
 
 export default function LibraryInventoryRoute() {
   const [searchText, setSearchText] = useState('');
   const [tileSize, setTileSize] = useState(0);
-  const matchingItems = inventoryItems.filter((item) =>
-    item.name.toLowerCase().includes(searchText.trim().toLowerCase()),
-  );
+  const { isAuthenticated, isDevelopmentBypass, isInitializing, user } = useAuth();
+  const userId = user?.id ?? '';
+  const isQueryEnabled =
+    !isInitializing &&
+    isAuthenticated &&
+    !isDevelopmentBypass &&
+    userId.length > 0;
+  const {
+    data: inventoryItems = [],
+    error,
+    isError,
+    isPending,
+    refetch,
+  } = useQuery({
+    ...inventoryCollectionQueryOptions(userId),
+    enabled: isQueryEnabled,
+  });
+  const matchingItems = useMemo(() => {
+    const normalizedQuery = searchText.trim().toLowerCase();
+    return inventoryItems.filter((item) =>
+      item.name.toLowerCase().includes(normalizedQuery),
+    );
+  }, [inventoryItems, searchText]);
+  const isLoadingInventory = isQueryEnabled && isPending;
+  const emptyMessage = !isQueryEnabled
+    ? 'Sign in with a real account to view your inventory.'
+    : 'No inventory items found';
 
   return (
     <View
@@ -31,9 +58,24 @@ export default function LibraryInventoryRoute() {
         ItemSeparatorComponent={RowSeparator}
         keyExtractor={(item) => item.id}
         ListEmptyComponent={
-          <AppText style={styles.emptyMessage} variant="body">
-            No inventory items found
-          </AppText>
+          isLoadingInventory ? (
+            <AppText style={styles.emptyMessage} variant="body">
+              Loading inventory…
+            </AppText>
+          ) : isError ? (
+            <View style={styles.errorState}>
+              <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+                {error instanceof Error
+                  ? error.message
+                  : 'Unable to load inventory.'}
+              </AppText>
+              <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+            </View>
+          ) : (
+            <AppText style={styles.emptyMessage} variant="body">
+              {emptyMessage}
+            </AppText>
+          )
         }
         ListHeaderComponent={
           <View style={styles.search}>
@@ -97,5 +139,16 @@ const styles = StyleSheet.create({
   emptyMessage: {
     paddingTop: theme.spacing[6],
     textAlign: 'center',
+  },
+  errorState: {
+    alignItems: 'center',
+    gap: theme.spacing[3],
+    paddingTop: theme.spacing[6],
+  },
+  errorText: {
+    textAlign: 'center',
+  },
+  retryButton: {
+    minWidth: 140,
   },
 });

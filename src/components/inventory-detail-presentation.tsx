@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { AppText } from '@/components/app-text';
@@ -11,11 +11,7 @@ type InventoryDetailPresentationProps = {
   onOpenRestock: () => void;
 };
 
-const VENDOR_COLORS = [
-  theme.colors.secondaryAction,
-  theme.colors.primaryAction,
-  theme.colors.highlight,
-] as const;
+const YARN_STRANDS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 export function InventoryDetailPresentation({
   detail,
@@ -25,18 +21,8 @@ export function InventoryDetailPresentation({
   return (
     <View style={styles.content}>
       <View style={styles.media}>
-        <Image
-          accessibilityLabel={`${detail.title} product photo`}
-          resizeMode="cover"
-          source={detail.primaryMedia}
-          style={styles.image}
-        />
-        <Image
-          accessibilityLabel={`${detail.title} floss detail photo`}
-          resizeMode="cover"
-          source={detail.secondaryMedia}
-          style={styles.image}
-        />
+        <PlaceholderImage />
+        <PlaceholderImage />
       </View>
 
       <View style={styles.metadata}>
@@ -45,24 +31,10 @@ export function InventoryDetailPresentation({
         <MetadataLine label="Type" value={detail.type} />
         <MetadataLine label="Size" value={detail.size} />
         <MetadataLine label="SKU" value={detail.sku} />
-      </View>
-
-      <View style={styles.stockedAt}>
-        <AppText style={styles.sectionLabel} variant="bodyStrong">
-          Stocked At
-        </AppText>
-        <View style={styles.vendors}>
-          {detail.stockedAt.map((vendor, index) => (
-            <View
-              key={vendor}
-              style={[
-                styles.vendor,
-                { backgroundColor: VENDOR_COLORS[index % VENDOR_COLORS.length] },
-              ]}>
-              <AppText variant="caption">{vendor}</AppText>
-            </View>
-          ))}
-        </View>
+        <MetadataLine
+          label="Quantity"
+          value={formatQuantity(detail.quantity, detail.unit)}
+        />
       </View>
 
       <Pressable
@@ -73,11 +45,9 @@ export function InventoryDetailPresentation({
           <AppText variant="bodyStrong">Notes</AppText>
           <Chevron />
         </View>
-        {detail.notes.map((note) => (
-          <AppText key={note} numberOfLines={1} variant="caption">
-            {note}
-          </AppText>
-        ))}
+        <AppText numberOfLines={2} variant="caption">
+          {detail.notes?.trim() || 'No notes added yet.'}
+        </AppText>
       </Pressable>
 
       <Pressable
@@ -102,17 +72,50 @@ export function InventoryDetailPresentation({
   );
 }
 
-function MetadataLine({ label, value }: { label: string; value: string }) {
+function PlaceholderImage() {
+  return (
+    <View style={styles.image}>
+      <View pointerEvents="none" style={styles.placeholderMotif}>
+        {YARN_STRANDS.map((strand) => (
+          <View
+            key={strand}
+            style={[
+              styles.placeholderStrand,
+              {
+                top: `${strand * 14 - 28}%`,
+                transform: [{ rotate: '-13deg' }],
+              },
+            ]}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function MetadataLine({ label, value }: { label: string; value: string | null }) {
   return (
     <View style={styles.metadataLine}>
       <AppText style={styles.metadataLabel} variant="caption">
         {label}
       </AppText>
       <AppText style={styles.metadataValue} variant="caption">
-        {value}
+        {value?.trim() || '—'}
       </AppText>
     </View>
   );
+}
+
+function formatQuantity(quantity: number | null, unit: string | null): string {
+  if (quantity === null || !Number.isFinite(quantity)) {
+    return '—';
+  }
+
+  const formattedQuantity = Number.isInteger(quantity)
+    ? quantity.toString()
+    : quantity.toString();
+  const formattedUnit = unit?.trim() ?? '';
+  return formattedUnit.length > 0 ? `${formattedQuantity} ${formattedUnit}` : formattedQuantity;
 }
 
 function Chevron() {
@@ -140,11 +143,23 @@ const styles = StyleSheet.create({
   },
   image: {
     ...theme.shadows.neutral,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.secondaryAction,
     borderRadius: theme.radii.medium,
     flex: 1,
     height: '100%',
+    overflow: 'hidden',
     width: 0,
+  },
+  placeholderMotif: {
+    ...StyleSheet.absoluteFill,
+  },
+  placeholderStrand: {
+    backgroundColor: theme.colors.highlight,
+    height: 5,
+    left: '-20%',
+    opacity: 0.62,
+    position: 'absolute',
+    width: '145%',
   },
   metadata: {
     ...theme.shadows.neutral,
@@ -163,22 +178,6 @@ const styles = StyleSheet.create({
   },
   metadataValue: {
     flex: 0.68,
-  },
-  stockedAt: {
-    gap: theme.spacing[2],
-  },
-  sectionLabel: {
-    marginLeft: theme.spacing[1],
-  },
-  vendors: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing[2],
-  },
-  vendor: {
-    borderRadius: theme.radii.pill,
-    paddingHorizontal: theme.spacing[3],
-    paddingVertical: theme.spacing[1],
   },
   previewCard: {
     ...theme.shadows.neutral,

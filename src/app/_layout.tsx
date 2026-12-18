@@ -108,6 +108,8 @@ function RootLayoutContent({
     queryClient.removeQueries({ queryKey: ['content-detail'] });
     void queryClient.cancelQueries({ queryKey: ['profile'] });
     queryClient.removeQueries({ queryKey: ['profile'] });
+    void queryClient.cancelQueries({ queryKey: ['inventory'] });
+    queryClient.removeQueries({ queryKey: ['inventory'] });
   }, [queryClient, userId]);
 
   if ((!fontsLoaded && !fontError) || isInitializing) {

@@ -158,6 +158,11 @@ deterministic `e0000000-...` IDs, and is safe to re-run. Patchwork and Sunrise
 Chain are marked author-abandoned to test "Anonymous User" rendering. Preview
 media stays NULL (bundled images are fallbacks).
 
+Hosted inventory fixtures come from `supabase/dev-fixtures/hosted-dev-inventory.sql`,
+also DEVELOPMENT ONLY and manually run. It inserts deterministic inventory rows
+for User A and User B, is safe to re-run (`ON CONFLICT DO NOTHING`), and does
+not create media rows or storage objects.
+
 User state is created later by signing in as a real user and calling the
 progress/save RPCs. The RPCs only move percent_progress to 0 (start/restart)
 or 100 (complete); no RPC sets an arbitrary value such as 71%, so mock
