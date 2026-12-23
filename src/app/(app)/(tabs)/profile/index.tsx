@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -36,6 +36,12 @@ const PROFILE_ICON = {
   ios: 'person.fill',
   android: 'person',
   web: 'person',
+} as const;
+
+const PROFILE_EDIT_ICON = {
+  ios: 'square.and.pencil',
+  android: 'edit',
+  web: 'edit',
 } as const;
 
 export default function ProfileHomeRoute() {
@@ -83,6 +89,21 @@ export default function ProfileHomeRoute() {
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
+          <View style={styles.editActionRow}>
+            <Pressable
+              accessibilityLabel="Edit profile"
+              accessibilityRole="button"
+              onPress={() => router.push('/profile/edit')}
+              style={({ pressed }) => [styles.editAction, pressed && styles.editActionPressed]}>
+              <SymbolView
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                name={PROFILE_EDIT_ICON}
+                size={20}
+                tintColor={theme.colors.navigation}
+              />
+            </Pressable>
+          </View>
           <View style={styles.identity}>
             <View
               accessible
@@ -195,6 +216,22 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing[6],
     paddingHorizontal: theme.spacing[7],
     paddingTop: 40,
+  },
+  editActionRow: {
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing[4],
+  },
+  editAction: {
+    borderRadius: theme.radii.small,
+    minHeight: 32,
+    minWidth: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[1],
+  },
+  editActionPressed: {
+    opacity: 0.7,
   },
   identity: {
     alignItems: 'center',
