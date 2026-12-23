@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useRef, useState, type ReactNode } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppBackHeader } from '@/components/app-back-header';
 import { AppText } from '@/components/app-text';
+import { ConfirmationAlert } from '@/components/confirmation-alert';
+import { NoticeAlert } from '@/components/notice-alert';
 import { SettingsRow } from '@/components/settings-row';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useAuth } from '@/providers/auth-provider';
@@ -47,7 +49,8 @@ export default function ProfileSettingsRoute() {
     signOut,
   } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const isConfirmationOpen = useRef(false);
+  const [isSignOutAlertVisible, setIsSignOutAlertVisible] = useState(false);
+  const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
   const isSignOutPending = useRef(false);
   const [notificationPreferences, setNotificationPreferences] =
     useState<NotificationPreferences>({
@@ -71,7 +74,7 @@ export default function ProfileSettingsRoute() {
       if (session) {
         const result = await signOut();
         if (!result.success) {
-          Alert.alert('Unable to Log Out', 'Please try again.');
+          setSignOutNotice('Please try again.');
         }
         return;
       }
@@ -81,7 +84,7 @@ export default function ProfileSettingsRoute() {
         return;
       }
 
-      Alert.alert('Unable to Log Out', 'Please try again.');
+      setSignOutNotice('Please try again.');
     } finally {
       isSignOutPending.current = false;
       setIsSigningOut(false);
@@ -89,38 +92,11 @@ export default function ProfileSettingsRoute() {
   };
 
   const requestSignOut = () => {
-    if (isConfirmationOpen.current || isSignOutPending.current) {
+    if (isSignOutAlertVisible || isSignOutPending.current) {
       return;
     }
 
-    isConfirmationOpen.current = true;
-    Alert.alert(
-      'Log Out?',
-      "You'll need to sign in again to access UnWind.",
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-          onPress: () => {
-            isConfirmationOpen.current = false;
-          },
-        },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: () => {
-            isConfirmationOpen.current = false;
-            void performSignOut();
-          },
-        },
-      ],
-      {
-        cancelable: true,
-        onDismiss: () => {
-          isConfirmationOpen.current = false;
-        },
-      },
-    );
+    setIsSignOutAlertVisible(true);
   };
 
   return (
@@ -226,6 +202,41 @@ export default function ProfileSettingsRoute() {
           />
         </SettingsSection>
       </ScrollView>
+      <ConfirmationAlert
+        actions={[
+          {
+            id: 'cancel',
+            label: 'Cancel',
+            onPress: () => {
+              setIsSignOutAlertVisible(false);
+            },
+          },
+          {
+            id: 'confirm-sign-out',
+            label: 'Log Out',
+            onPress: async () => {
+              setIsSignOutAlertVisible(false);
+              await performSignOut();
+            },
+            tone: 'destructive',
+            disabled: isSigningOut,
+          },
+        ]}
+        description="You'll need to sign in again to access UnWind."
+        onDismiss={() => {
+          setIsSignOutAlertVisible(false);
+        }}
+        title="Log Out?"
+        visible={isSignOutAlertVisible}
+      />
+      <NoticeAlert
+        description={signOutNotice ?? ''}
+        onAcknowledge={() => {
+          setSignOutNotice(null);
+        }}
+        title="Unable to Log Out"
+        visible={Boolean(signOutNotice)}
+      />
     </SafeAreaView>
   );
 }

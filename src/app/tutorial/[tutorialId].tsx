@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { ConfirmationAlert } from '@/components/confirmation-alert';
 import { ContentDetailPresentation } from '@/components/content-detail-presentation';
 import { DetailActionBar } from '@/components/detail-action-bar';
 import { DetailReviewList } from '@/components/detail-review-list';
@@ -58,6 +58,9 @@ export default function TutorialDetailRoute() {
   });
   const tutorial = data?.detail;
   const [page, setPage] = useState<InternalPage>('main');
+  const [restartConfirmation, setRestartConfirmation] = useState<
+    'in-progress' | 'completed' | null
+  >(null);
   const reduceMotion = useReducedMotion();
   const popupInternalWidth = Math.max(
     0,
@@ -170,41 +173,6 @@ export default function TutorialDetailRoute() {
     [contentStateMutation, tutorial, userId],
   );
 
-  const confirmRestartFromInProgress = useCallback(() => {
-    Alert.alert(
-      'Restart',
-      'Choose how to restart this tutorial.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove from In Progress',
-          style: 'destructive',
-          onPress: () => void runMutation('remove-from-progress'),
-        },
-        {
-          text: 'Restart from 0%',
-          onPress: () => void runMutation('restart'),
-        },
-      ],
-      { cancelable: true },
-    );
-  }, [runMutation]);
-
-  const confirmRestartFromCompleted = useCallback(() => {
-    Alert.alert(
-      'Restart',
-      'Restart from 0% and begin a new in-progress occurrence?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Restart from 0%',
-          onPress: () => void runMutation('restart'),
-        },
-      ],
-      { cancelable: true },
-    );
-  }, [runMutation]);
-
   const handleAction = useCallback(
     (action: DetailAction) => {
       if (!tutorial || contentStateMutation.isPending) {
@@ -226,9 +194,9 @@ export default function TutorialDetailRoute() {
           return;
         case 'restart':
           if (tutorial.status === 'in-progress') {
-            confirmRestartFromInProgress();
+            setRestartConfirmation('in-progress');
           } else {
-            confirmRestartFromCompleted();
+            setRestartConfirmation('completed');
           }
           return;
         default:
@@ -236,8 +204,6 @@ export default function TutorialDetailRoute() {
       }
     },
     [
-      confirmRestartFromCompleted,
-      confirmRestartFromInProgress,
       contentStateMutation.isPending,
       runMutation,
       tutorial,
@@ -252,90 +218,144 @@ export default function TutorialDetailRoute() {
         : 'Reviews';
 
   return (
-    <DetailOverlayShell
-      backAccessibilityLabel={
-        page === 'main' ? 'Close tutorial details' : 'Back to tutorial details'
-      }
-      onBack={handleBack}
-      onDismiss={() => router.dismiss()}
-      preferredHeight={
-        tutorial ? Math.min(preferredHeight, maxCardHeight) : 200
-      }
-      minimumHeight={maxCardHeight}
-      reduceMotion={reduceMotion}
-      title={title}
-      actions={
-        page === 'main' && tutorial && resolution.supported && resolution.actions.length > 0
-          ? () => (
-              <DetailActionBar
-                actions={resolution.actions}
-                disabledActionIds={disabledActionIds}
-                loadingActionId={loadingActionId}
-                onAction={handleAction}
-              />
-            )
-          : undefined
-      }>
-      {isLoadingTutorial ? (
-        <View style={styles.unavailable}>
-          <AppText accessibilityLiveRegion="polite" variant="body">
-            Loading tutorial…
-          </AppText>
-        </View>
-      ) : isError ? (
-        <View style={styles.unavailable}>
-          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {getUserFacingErrorMessage(error, 'Unable to load tutorial detail.')}
-          </AppText>
-          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
-        </View>
-      ) : !tutorial || !resolution.supported ? (
-        <View style={styles.unavailable}>
-          <AppText variant="body">
-            {resolution.supported === false
-              ? resolution.reason
-              : unavailableReason}
-          </AppText>
-        </View>
-      ) : page === 'main' ? (
-        <View style={styles.mainPage}>
-          <ContentDetailPresentation
-            contentType="Tutorial"
-            detail={{ ...tutorial, type: tutorialType }}
-            onOpenDescription={() => setPage('description')}
-            onOpenReviews={() => setPage('reviews')}
-          />
-          {contentStateMutation.isPending ? (
-            <AppText accessibilityLiveRegion="polite" style={styles.mutationMessage} variant="caption">
-              Updating tutorial…
-            </AppText>
-          ) : null}
-          {contentStateMutation.isError ? (
-            <AppText accessibilityLiveRegion="polite" style={styles.mutationError} variant="caption">
-              Unable to update tutorial state. Please try again.
-            </AppText>
-          ) : null}
-        </View>
-      ) : page === 'description' ? (
-        <ScrollView
-          contentContainerStyle={styles.internalContent}
-          showsVerticalScrollIndicator={false}>
-          <AppText variant="body">
-            {tutorial.description.trim().length > 0
-              ? tutorial.description
-              : 'No description available.'}
-          </AppText>
-        </ScrollView>
-      ) : (
-        tutorial.reviews.length > 0 ? (
-          <DetailReviewList reviews={tutorial.reviews} />
-        ) : (
+    <>
+      <DetailOverlayShell
+        backAccessibilityLabel={
+          page === 'main' ? 'Close tutorial details' : 'Back to tutorial details'
+        }
+        onBack={handleBack}
+        onDismiss={() => router.dismiss()}
+        preferredHeight={
+          tutorial ? Math.min(preferredHeight, maxCardHeight) : 200
+        }
+        minimumHeight={maxCardHeight}
+        reduceMotion={reduceMotion}
+        title={title}
+        actions={
+          page === 'main' && tutorial && resolution.supported && resolution.actions.length > 0
+            ? () => (
+                <DetailActionBar
+                  actions={resolution.actions}
+                  disabledActionIds={disabledActionIds}
+                  loadingActionId={loadingActionId}
+                  onAction={handleAction}
+                />
+              )
+            : undefined
+        }>
+        {isLoadingTutorial ? (
           <View style={styles.unavailable}>
-            <AppText variant="body">No reviews available yet.</AppText>
+            <AppText accessibilityLiveRegion="polite" variant="body">
+              Loading tutorial…
+            </AppText>
           </View>
-        )
-      )}
-    </DetailOverlayShell>
+        ) : isError ? (
+          <View style={styles.unavailable}>
+            <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+              {getUserFacingErrorMessage(error, 'Unable to load tutorial detail.')}
+            </AppText>
+            <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+          </View>
+        ) : !tutorial || !resolution.supported ? (
+          <View style={styles.unavailable}>
+            <AppText variant="body">
+              {resolution.supported === false
+                ? resolution.reason
+                : unavailableReason}
+            </AppText>
+          </View>
+        ) : page === 'main' ? (
+          <View style={styles.mainPage}>
+            <ContentDetailPresentation
+              contentType="Tutorial"
+              detail={{ ...tutorial, type: tutorialType }}
+              onOpenDescription={() => setPage('description')}
+              onOpenReviews={() => setPage('reviews')}
+            />
+            {contentStateMutation.isPending ? (
+              <AppText accessibilityLiveRegion="polite" style={styles.mutationMessage} variant="caption">
+                Updating tutorial…
+              </AppText>
+            ) : null}
+            {contentStateMutation.isError ? (
+              <AppText accessibilityLiveRegion="polite" style={styles.mutationError} variant="caption">
+                Unable to update tutorial state. Please try again.
+              </AppText>
+            ) : null}
+          </View>
+        ) : page === 'description' ? (
+          <ScrollView
+            contentContainerStyle={styles.internalContent}
+            showsVerticalScrollIndicator={false}>
+            <AppText variant="body">
+              {tutorial.description.trim().length > 0
+                ? tutorial.description
+                : 'No description available.'}
+            </AppText>
+          </ScrollView>
+        ) : (
+          tutorial.reviews.length > 0 ? (
+            <DetailReviewList reviews={tutorial.reviews} />
+          ) : (
+            <View style={styles.unavailable}>
+              <AppText variant="body">No reviews available yet.</AppText>
+            </View>
+          )
+        )}
+      </DetailOverlayShell>
+      <ConfirmationAlert
+        actions={
+          restartConfirmation === 'in-progress'
+            ? [
+                {
+                  id: 'cancel',
+                  label: 'Cancel',
+                  onPress: () => setRestartConfirmation(null),
+                },
+                {
+                  id: 'remove-from-progress',
+                  label: 'Remove from In Progress',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('remove-from-progress');
+                  },
+                  tone: 'destructive',
+                },
+                {
+                  id: 'restart',
+                  label: 'Restart from 0%',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('restart');
+                  },
+                },
+              ]
+            : [
+                {
+                  id: 'cancel',
+                  label: 'Cancel',
+                  onPress: () => setRestartConfirmation(null),
+                },
+                {
+                  id: 'restart',
+                  label: 'Restart from 0%',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('restart');
+                  },
+                },
+              ]
+        }
+        description={
+          restartConfirmation === 'in-progress'
+            ? 'Choose how to restart this tutorial.'
+            : 'Restart from 0% and begin a new in-progress occurrence?'
+        }
+        onDismiss={() => setRestartConfirmation(null)}
+        title="Restart"
+        visible={restartConfirmation !== null}
+      />
+    </>
   );
 }
 

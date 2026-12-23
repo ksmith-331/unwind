@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AuthFormLayout, authFormStyles } from '@/components/auth-form-layout';
+import { NoticeAlert } from '@/components/notice-alert';
 import { useAuth } from '@/providers/auth-provider';
 
 export default function SecurityRoute() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResetNoticeVisible, setIsResetNoticeVisible] = useState(false);
   const isSubmittingRef = useRef(false);
   const { isAuthenticated, isDevelopmentBypass, requestPasswordReset, signOut, user } =
     useAuth();
@@ -69,12 +71,7 @@ export default function SecurityRoute() {
       return;
     }
 
-    Alert.alert(
-      'Reset Email Sent',
-      'Check your email for a secure reset link. You will now be signed out.',
-      [{ text: 'OK', onPress: () => void handleSignOutAfterReset() }],
-      { cancelable: false },
-    );
+    setIsResetNoticeVisible(true);
   };
 
   return (
@@ -112,6 +109,15 @@ export default function SecurityRoute() {
         }}
         style={authFormStyles.submit}
         textColor="textOnDark"
+      />
+      <NoticeAlert
+        description="Check your email for a secure reset link. You will now be signed out."
+        onAcknowledge={async () => {
+          setIsResetNoticeVisible(false);
+          await handleSignOutAfterReset();
+        }}
+        title="Reset Email Sent"
+        visible={isResetNoticeVisible}
       />
     </AuthFormLayout>
   );

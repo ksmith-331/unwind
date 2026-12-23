@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { ConfirmationAlert } from '@/components/confirmation-alert';
 import {
   ContentDetailPresentation,
   RemixedFromPatternLink,
@@ -75,6 +75,9 @@ export default function PatternDetailRoute() {
       }
     : undefined;
   const [page, setPage] = useState<InternalPage>('main');
+  const [restartConfirmation, setRestartConfirmation] = useState<
+    'in-progress' | 'completed' | null
+  >(null);
   const reduceMotion = useReducedMotion();
   const popupInternalWidth = Math.max(
     0,
@@ -187,41 +190,6 @@ export default function PatternDetailRoute() {
     [contentStateMutation, pattern, userId],
   );
 
-  const confirmRestartFromInProgress = useCallback(() => {
-    Alert.alert(
-      'Restart',
-      'Choose how to restart this pattern.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove from In Progress',
-          style: 'destructive',
-          onPress: () => void runMutation('remove-from-progress'),
-        },
-        {
-          text: 'Restart from 0%',
-          onPress: () => void runMutation('restart'),
-        },
-      ],
-      { cancelable: true },
-    );
-  }, [runMutation]);
-
-  const confirmRestartFromCompleted = useCallback(() => {
-    Alert.alert(
-      'Restart',
-      'Restart from 0% and begin a new in-progress occurrence?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Restart from 0%',
-          onPress: () => void runMutation('restart'),
-        },
-      ],
-      { cancelable: true },
-    );
-  }, [runMutation]);
-
   const handleAction = useCallback(
     (action: DetailAction) => {
       if (!pattern || contentStateMutation.isPending) {
@@ -243,9 +211,9 @@ export default function PatternDetailRoute() {
           return;
         case 'restart':
           if (pattern.status === 'in-progress') {
-            confirmRestartFromInProgress();
+            setRestartConfirmation('in-progress');
           } else {
-            confirmRestartFromCompleted();
+            setRestartConfirmation('completed');
           }
           return;
         default:
@@ -253,8 +221,6 @@ export default function PatternDetailRoute() {
       }
     },
     [
-      confirmRestartFromCompleted,
-      confirmRestartFromInProgress,
       contentStateMutation.isPending,
       pattern,
       runMutation,
@@ -278,99 +244,153 @@ export default function PatternDetailRoute() {
         : 'Reviews';
 
   return (
-    <DetailOverlayShell
-      backAccessibilityLabel={
-        page === 'main' ? 'Close pattern details' : 'Back to pattern details'
-      }
-      onBack={handleBack}
-      onDismiss={() => router.dismiss()}
-      preferredHeight={
-        pattern ? Math.min(preferredHeight, maxCardHeight) : 200
-      }
-      minimumHeight={maxCardHeight}
-      reduceMotion={reduceMotion}
-      title={title}
-      actions={
-        page === 'main' && pattern && resolution.supported && resolution.actions.length > 0
-          ? () => (
-              <DetailActionBar
-                actions={resolution.actions}
-                disabledActionIds={disabledActionIds}
-                loadingActionId={loadingActionId}
-                onAction={handleAction}
-              />
-            )
-          : undefined
-      }>
-      {isLoadingPattern ? (
-        <View style={styles.unavailable}>
-          <AppText accessibilityLiveRegion="polite" variant="body">
-            Loading pattern…
-          </AppText>
-        </View>
-      ) : isError ? (
-        <View style={styles.unavailable}>
-          <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
-            {getUserFacingErrorMessage(error, 'Unable to load pattern detail.')}
-          </AppText>
-          <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
-        </View>
-      ) : !pattern || !resolution.supported ? (
-        <View style={styles.unavailable}>
-          <AppText variant="body">
-            {resolution.supported === false
-              ? resolution.reason
-              : unavailableReason}
-          </AppText>
-        </View>
-      ) : page === 'main' ? (
-        <View style={styles.mainPage}>
-          <ContentDetailPresentation
-            contentType="Pattern"
-            detail={pattern}
-            layoutVariant={usesCompactPatternLayout ? 'compact-pattern' : 'standard'}
-            onOpenRemixedPattern={openRemixedFromPattern}
-            onOpenDescription={() => setPage('description')}
-            onOpenReviews={() => setPage('reviews')}
-            remixedFromPattern={remixedFromPattern}
-          />
-          {contentStateMutation.isPending ? (
-            <AppText accessibilityLiveRegion="polite" style={styles.mutationMessage} variant="caption">
-              Updating pattern…
-            </AppText>
-          ) : null}
-          {contentStateMutation.isError ? (
-            <AppText accessibilityLiveRegion="polite" style={styles.mutationError} variant="caption">
-              Unable to update pattern state. Please try again.
-            </AppText>
-          ) : null}
-        </View>
-      ) : page === 'description' ? (
-        <ScrollView
-          contentContainerStyle={styles.internalContent}
-          showsVerticalScrollIndicator={false}>
-          {remixedFromPattern ? (
-            <RemixedFromPatternLink
-              onPress={openRemixedFromPattern}
-              pattern={remixedFromPattern}
-            />
-          ) : null}
-          <AppText variant="body">
-            {pattern.description.trim().length > 0
-              ? pattern.description
-              : 'No description available.'}
-          </AppText>
-        </ScrollView>
-      ) : (
-        pattern.reviews.length > 0 ? (
-          <DetailReviewList reviews={pattern.reviews} />
-        ) : (
+    <>
+      <DetailOverlayShell
+        backAccessibilityLabel={
+          page === 'main' ? 'Close pattern details' : 'Back to pattern details'
+        }
+        onBack={handleBack}
+        onDismiss={() => router.dismiss()}
+        preferredHeight={
+          pattern ? Math.min(preferredHeight, maxCardHeight) : 200
+        }
+        minimumHeight={maxCardHeight}
+        reduceMotion={reduceMotion}
+        title={title}
+        actions={
+          page === 'main' && pattern && resolution.supported && resolution.actions.length > 0
+            ? () => (
+                <DetailActionBar
+                  actions={resolution.actions}
+                  disabledActionIds={disabledActionIds}
+                  loadingActionId={loadingActionId}
+                  onAction={handleAction}
+                />
+              )
+            : undefined
+        }>
+        {isLoadingPattern ? (
           <View style={styles.unavailable}>
-            <AppText variant="body">No reviews available yet.</AppText>
+            <AppText accessibilityLiveRegion="polite" variant="body">
+              Loading pattern…
+            </AppText>
           </View>
-        )
-      )}
-    </DetailOverlayShell>
+        ) : isError ? (
+          <View style={styles.unavailable}>
+            <AppText accessibilityLiveRegion="polite" style={styles.errorText} variant="body">
+              {getUserFacingErrorMessage(error, 'Unable to load pattern detail.')}
+            </AppText>
+            <AppButton label="Retry" onPress={() => void refetch()} style={styles.retryButton} />
+          </View>
+        ) : !pattern || !resolution.supported ? (
+          <View style={styles.unavailable}>
+            <AppText variant="body">
+              {resolution.supported === false
+                ? resolution.reason
+                : unavailableReason}
+            </AppText>
+          </View>
+        ) : page === 'main' ? (
+          <View style={styles.mainPage}>
+            <ContentDetailPresentation
+              contentType="Pattern"
+              detail={pattern}
+              layoutVariant={usesCompactPatternLayout ? 'compact-pattern' : 'standard'}
+              onOpenRemixedPattern={openRemixedFromPattern}
+              onOpenDescription={() => setPage('description')}
+              onOpenReviews={() => setPage('reviews')}
+              remixedFromPattern={remixedFromPattern}
+            />
+            {contentStateMutation.isPending ? (
+              <AppText accessibilityLiveRegion="polite" style={styles.mutationMessage} variant="caption">
+                Updating pattern…
+              </AppText>
+            ) : null}
+            {contentStateMutation.isError ? (
+              <AppText accessibilityLiveRegion="polite" style={styles.mutationError} variant="caption">
+                Unable to update pattern state. Please try again.
+              </AppText>
+            ) : null}
+          </View>
+        ) : page === 'description' ? (
+          <ScrollView
+            contentContainerStyle={styles.internalContent}
+            showsVerticalScrollIndicator={false}>
+            {remixedFromPattern ? (
+              <RemixedFromPatternLink
+                onPress={openRemixedFromPattern}
+                pattern={remixedFromPattern}
+              />
+            ) : null}
+            <AppText variant="body">
+              {pattern.description.trim().length > 0
+                ? pattern.description
+                : 'No description available.'}
+            </AppText>
+          </ScrollView>
+        ) : (
+          pattern.reviews.length > 0 ? (
+            <DetailReviewList reviews={pattern.reviews} />
+          ) : (
+            <View style={styles.unavailable}>
+              <AppText variant="body">No reviews available yet.</AppText>
+            </View>
+          )
+        )}
+      </DetailOverlayShell>
+      <ConfirmationAlert
+        actions={
+          restartConfirmation === 'in-progress'
+            ? [
+                {
+                  id: 'cancel',
+                  label: 'Cancel',
+                  onPress: () => setRestartConfirmation(null),
+                },
+                {
+                  id: 'remove-from-progress',
+                  label: 'Remove from In Progress',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('remove-from-progress');
+                  },
+                  tone: 'destructive',
+                },
+                {
+                  id: 'restart',
+                  label: 'Restart from 0%',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('restart');
+                  },
+                },
+              ]
+            : [
+                {
+                  id: 'cancel',
+                  label: 'Cancel',
+                  onPress: () => setRestartConfirmation(null),
+                },
+                {
+                  id: 'restart',
+                  label: 'Restart from 0%',
+                  onPress: async () => {
+                    setRestartConfirmation(null);
+                    await runMutation('restart');
+                  },
+                },
+              ]
+        }
+        description={
+          restartConfirmation === 'in-progress'
+            ? 'Choose how to restart this pattern.'
+            : 'Restart from 0% and begin a new in-progress occurrence?'
+        }
+        onDismiss={() => setRestartConfirmation(null)}
+        title="Restart"
+        visible={restartConfirmation !== null}
+      />
+    </>
   );
 }
 
