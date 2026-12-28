@@ -158,11 +158,21 @@ export default function AuthCallbackRoute() {
             Your new email address has been verified.
           </AppText>
           <AppButton
-            label="Continue to Security"
-            onPress={() => router.replace('/profile/security')}
+            label={isLeaving ? 'Returning…' : 'Continue to Sign In'}
+            onPress={() => void handleReturnToSignIn()}
             style={authFormStyles.submit}
             textColor="textOnDark"
           />
+          {escapeErrorMessage ? (
+            <AppText
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+              color="primaryAction"
+              style={styles.message}
+              variant="bodySmall">
+              {escapeErrorMessage}
+            </AppText>
+          ) : null}
         </View>
       </AuthFormLayout>
     );

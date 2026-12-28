@@ -33,4 +33,19 @@ describe('auth-route-access', () => {
     expect(hasPendingAuthCallbackLink(first)).toBe(false);
     expect(hasPendingAuthCallbackLink(second)).toBe(true);
   });
+
+  it('treats consumed email-change links as non-pending while allowing fresh links', () => {
+    const first = 'unwind://auth/callback#type=email_change&token_hash=first-hash';
+    const second = 'unwind://auth/callback#type=email_change&token_hash=second-hash';
+
+    expect(hasPendingAuthCallbackLink(first)).toBe(true);
+    markAuthCallbackLinkConsumed(first);
+    expect(hasPendingAuthCallbackLink(first)).toBe(false);
+    expect(hasPendingAuthCallbackLink(second)).toBe(true);
+  });
+
+  it('does not report pending callback state for normal post-login navigation', () => {
+    expect(hasPendingAuthCallbackLink(null)).toBe(false);
+    expect(hasPendingAuthCallbackLink('unwind://landing')).toBe(false);
+  });
 });
