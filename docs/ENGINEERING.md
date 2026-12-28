@@ -225,6 +225,17 @@ opening a recovery link may require returning to UnWind manually if the
 account action succeeds but Expo Go does not reopen. Installed development-
 build callback validation for recovery remains deferred.
 
+Auth callback lifecycle is intentionally single-use per delivered link.
+Route guards allow a signed-in user to enter `/auth/callback` when a fresh
+callback link is pending, so authenticated Change Password recovery can use the
+same callback path as signed-out Forgot Password. Callback-link eligibility is
+derived from callback intent (`signup`, `recovery`, `email_change`) plus a
+stable digest of callback credentials (`token_hash` or access/refresh token
+pair). Once a callback attempt resolves, that callback signature is marked
+consumed so stale links cannot hijack later normal navigation after logout or
+subsequent sign-in. New callback links remain eligible because they produce a
+different signature.
+
 Settings -> Account -> Security opens the Change Password screen, which also
 uses `supabase.auth.updateUser({ password })`. A successful authenticated
 password change preserves the current Supabase session. Password requirements

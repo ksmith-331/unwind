@@ -105,6 +105,33 @@ export type PasswordUpdateResult =
       category: PasswordUpdateFailureCategory;
     };
 
+export type EmailChangeVerificationFailureCategory =
+  | 'invalid-credentials'
+  | 'not-authenticated'
+  | 'network'
+  | 'unexpected';
+
+export type EmailChangeVerificationResult =
+  | { success: true }
+  | {
+      success: false;
+      category: EmailChangeVerificationFailureCategory;
+    };
+
+export type EmailChangeRequestFailureCategory =
+  | 'email-taken'
+  | 'not-authenticated'
+  | 'rate-limited'
+  | 'network'
+  | 'unexpected';
+
+export type EmailChangeRequestResult =
+  | { success: true }
+  | {
+      success: false;
+      category: EmailChangeRequestFailureCategory;
+    };
+
 export type AccountStatus =
   | 'signed-out'
   | 'checking'
@@ -116,9 +143,10 @@ export type AccountStatus =
 export type AuthCallbackResult =
   | { status: 'signup-verified' }
   | { status: 'password-recovery-ready' }
+  | { status: 'email-change-verified' }
   | { status: 'failure' };
 
-export type AuthCallbackIntent = 'signup' | 'recovery' | 'unknown';
+export type AuthCallbackIntent = 'signup' | 'recovery' | 'email_change' | 'unknown';
 
 export type ProfileSetupResult =
   | { success: true }
@@ -150,6 +178,10 @@ type AuthContextValue = {
   clearLocalAuthSession: () => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
+  verifyCurrentPasswordForEmailChange: (
+    password: string,
+  ) => Promise<EmailChangeVerificationResult>;
+  requestEmailChange: (email: string) => Promise<EmailChangeRequestResult>;
   requestPasswordReset: (email: string) => Promise<PasswordResetResult>;
   updatePassword: (password: string) => Promise<PasswordUpdateResult>;
   resendVerification: (
@@ -265,7 +297,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (event === 'PASSWORD_RECOVERY') {
         isPasswordRecoveryRef.current = true;
         setIsPasswordRecovery(true);
-      } else if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
+      } else if (event === 'SIGNED_OUT') {
         isPasswordRecoveryRef.current = false;
         setIsPasswordRecovery(false);
       }
@@ -545,9 +577,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const requestPasswordReset = useCallback(
     async (email: string): Promise<PasswordResetResult> => {
+      const redirectTo = Linking.createURL('auth/callback');
+
       try {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: Linking.createURL('auth/callback'),
+          redirectTo,
         });
 
         if (!error) {
@@ -571,6 +605,99 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     },
     [],
+  );
+
+  const verifyCurrentPasswordForEmailChange = useCallback(
+    async (password: string): Promise<EmailChangeVerificationResult> => {
+      if (!session) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      const email = session.user.email?.trim().toLowerCase();
+      if (!email || password.trim().length === 0) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (!error) {
+          return { success: true };
+        }
+
+        const category =
+          isAuthApiError(error) && error.code === 'invalid_credentials'
+            ? 'invalid-credentials'
+            : isInvalidAuthSessionError(error)
+              ? 'not-authenticated'
+              : isAuthRetryableFetchError(error) ||
+                  (isAuthError(error) && (error.status ?? 0) >= 500)
+                ? 'network'
+                : 'unexpected';
+
+        reportAuthActionFailure('Email change verification', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = isAuthRetryableFetchError(error) ||
+          (isAuthError(error) && (error.status ?? 0) >= 500)
+          ? 'network'
+          : 'unexpected';
+        reportAuthActionFailure('Email change verification', category, error);
+        return { success: false, category };
+      }
+    },
+    [session],
+  );
+
+  const requestEmailChange = useCallback(
+    async (email: string): Promise<EmailChangeRequestResult> => {
+      if (!session) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      try {
+        const { error } = await supabase.auth.updateUser(
+          { email },
+          {
+            emailRedirectTo: Linking.createURL('auth/callback'),
+          },
+        );
+
+        if (!error) {
+          return { success: true };
+        }
+
+        const category =
+          isAuthApiError(error) &&
+          (error.code === 'email_exists' || error.code === 'user_already_exists')
+            ? 'email-taken'
+            : isAuthApiError(error) &&
+                (error.status === 429 ||
+                  error.code === 'over_email_send_rate_limit' ||
+                  error.code === 'over_request_rate_limit')
+              ? 'rate-limited'
+              : isInvalidAuthSessionError(error)
+                ? 'not-authenticated'
+                : isAuthRetryableFetchError(error) ||
+                    (isAuthError(error) && (error.status ?? 0) >= 500)
+                  ? 'network'
+                  : 'unexpected';
+
+        reportAuthActionFailure('Email change request', category, error);
+        return { success: false, category };
+      } catch (error) {
+        const category = isAuthRetryableFetchError(error) ||
+          (isAuthError(error) && (error.status ?? 0) >= 500)
+          ? 'network'
+          : 'unexpected';
+        reportAuthActionFailure('Email change request', category, error);
+        return { success: false, category };
+      }
+    },
+    [session],
   );
 
   const updatePassword = useCallback(
@@ -690,11 +817,52 @@ export function AuthProvider({ children }: PropsWithChildren) {
           hasAccessToken: Boolean(parameters.accessToken),
           hasRefreshToken: Boolean(parameters.refreshToken),
         });
+        if (callbackIntent === 'unknown') {
+          reportAuthCallback('destination', { destination: 'failure' });
+          return { status: 'failure' };
+        }
+
         if (
-          callbackIntent === 'unknown' ||
-          !parameters.accessToken ||
-          !parameters.refreshToken
+          callbackIntent === 'email_change' &&
+          !parameters.accessToken &&
+          !parameters.refreshToken &&
+          parameters.tokenHash
         ) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            type: 'email_change',
+            token_hash: parameters.tokenHash,
+          });
+
+          if (error || !data.user) {
+            if (error) {
+              reportAuthActionFailure(
+                'Auth callback',
+                classifyGeneralAuthFailure(error),
+                error,
+              );
+            }
+            reportAuthCallback('destination', { destination: 'failure' });
+            return { status: 'failure' };
+          }
+
+          if (data.session) {
+            sessionRef.current = data.session;
+            setSession(data.session);
+          } else {
+            const {
+              data: { session: existingSession },
+            } = await supabase.auth.getSession();
+            if (existingSession) {
+              sessionRef.current = existingSession;
+              setSession(existingSession);
+            }
+          }
+
+          reportAuthCallback('destination', { destination: 'email-change-verified' });
+          return { status: 'email-change-verified' };
+        }
+
+        if (!parameters.accessToken || !parameters.refreshToken) {
           reportAuthCallback('destination', { destination: 'failure' });
           return { status: 'failure' };
         }
@@ -734,6 +902,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
           setIsPasswordRecovery(true);
           reportAuthCallback('destination', { destination: 'new-password' });
           return { status: 'password-recovery-ready' };
+        }
+
+        if (callbackIntent === 'email_change') {
+          reportAuthCallback('destination', { destination: 'email-change-verified' });
+          return { status: 'email-change-verified' };
         }
 
         if (!callbackSession.user.email_confirmed_at) {
@@ -909,6 +1082,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       signIn,
       signUp,
       requestPasswordReset,
+      verifyCurrentPasswordForEmailChange,
+      requestEmailChange,
       updatePassword,
       resendVerification,
       completeAuthCallback,
@@ -933,6 +1108,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isInitializing,
       refreshAccountStatus,
       requestPasswordReset,
+      verifyCurrentPasswordForEmailChange,
+      requestEmailChange,
       resendVerification,
       session,
       signIn,
@@ -1129,6 +1306,7 @@ type AuthCallbackParameters = {
   type: string | null;
   accessToken: string | null;
   refreshToken: string | null;
+  tokenHash: string | null;
 };
 
 // Parsed by hand: React Native's URL does not reliably expose fragments for
@@ -1162,6 +1340,7 @@ function getAuthCallbackParameters(url: string): AuthCallbackParameters {
     type: getParameter('type'),
     accessToken: getParameter('access_token'),
     refreshToken: getParameter('refresh_token'),
+    tokenHash: getParameter('token_hash'),
   };
 }
 
@@ -1169,7 +1348,9 @@ function classifyAuthCallbackIntent(
   parameters: AuthCallbackParameters,
 ): AuthCallbackIntent {
   const type = parameters.type?.trim().toLowerCase();
-  return type === 'signup' || type === 'recovery' ? type : 'unknown';
+  return type === 'signup' || type === 'recovery' || type === 'email_change'
+    ? type
+    : 'unknown';
 }
 
 export function getAuthCallbackIntent(url: string | null): AuthCallbackIntent {

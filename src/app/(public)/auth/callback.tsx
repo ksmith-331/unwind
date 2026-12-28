@@ -13,10 +13,16 @@ import {
   useAuth,
 } from '@/providers/auth-provider';
 import { theme } from '@/theme';
+import { markAuthCallbackLinkConsumed } from '@/utils/auth-route-access';
 
 const callbackTimeoutMs = 20_000;
 
-type CallbackState = 'processing' | 'verified' | 'recovery-ready' | 'error';
+type CallbackState =
+  | 'processing'
+  | 'verified'
+  | 'recovery-ready'
+  | 'email-change-verified'
+  | 'error';
 
 export default function AuthCallbackRoute() {
   const url = Linking.useLinkingURL();
@@ -62,12 +68,18 @@ export default function AuthCallbackRoute() {
           return;
         }
         clearTimeout(timeoutId);
+        markAuthCallbackLinkConsumed(url);
+        if (result.status !== 'failure') {
+          Linking.clearInitialURL();
+        }
         setCallbackState(
           result.status === 'failure'
             ? 'error'
             : result.status === 'signup-verified'
               ? 'verified'
-              : 'recovery-ready',
+              : result.status === 'password-recovery-ready'
+                ? 'recovery-ready'
+                : 'email-change-verified',
         );
       });
     }
@@ -94,6 +106,7 @@ export default function AuthCallbackRoute() {
     setIsLeaving(true);
     setEscapeErrorMessage(null);
     try {
+      Linking.clearInitialURL();
       if (await clearLocalAuthSession()) {
         router.replace('/sign-in');
       } else {
@@ -125,6 +138,28 @@ export default function AuthCallbackRoute() {
           <AppButton
             label="Continue to Sign In"
             onPress={() => router.replace('/sign-in')}
+            style={authFormStyles.submit}
+            textColor="textOnDark"
+          />
+        </View>
+      </AuthFormLayout>
+    );
+  }
+
+  if (callbackState === 'email-change-verified') {
+    return (
+      <AuthFormLayout showBackButton={false} title="email updated">
+        <View style={styles.content}>
+          <AppText
+            accessibilityLiveRegion="polite"
+            color="primaryText"
+            style={styles.message}
+            variant="body">
+            Your new email address has been verified.
+          </AppText>
+          <AppButton
+            label="Continue to Security"
+            onPress={() => router.replace('/profile/security')}
             style={authFormStyles.submit}
             textColor="textOnDark"
           />

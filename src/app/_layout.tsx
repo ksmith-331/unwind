@@ -7,6 +7,7 @@ import {
   ThemeProvider,
   usePathname,
 } from 'expo-router';
+import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +19,10 @@ import { clearPrivateQueryCache } from '@/lib/private-query-cache';
 import { manropeFontFamilies } from '@/components/app-text';
 import { WovenBackground } from '@/components/woven-background';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
-import { isAuthCallbackRoute } from '@/utils/auth-route-access';
+import {
+  hasPendingAuthCallbackLink,
+  isAuthCallbackRoute,
+} from '@/utils/auth-route-access';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -50,6 +54,7 @@ function RootLayoutContent({
 }: RootLayoutContentProps) {
   const queryClient = useQueryClient();
   const pathname = usePathname();
+  const linkingUrl = Linking.useLinkingURL();
   const previousScreenStatusStyle = useRef<'dark' | 'light'>('dark');
   const previousUserIdRef = useRef<string | null>(null);
   const [hasHiddenSplash, setHasHiddenSplash] = useState(false);
@@ -104,6 +109,22 @@ function RootLayoutContent({
     clearPrivateQueryCache(queryClient);
   }, [queryClient, userId]);
 
+  const isPendingAuthCallback = hasPendingAuthCallbackLink(linkingUrl);
+  const canAccessAuthenticatedRoutes =
+    isSigningOut ||
+    isDevelopmentBypass ||
+    (isAuthenticated && accountStatus === 'ready' && !isPasswordRecovery);
+  const canAccessPublicRoutes =
+    !isSigningOut &&
+    !isDevelopmentBypass &&
+    (!isAuthenticated ||
+      accountStatus === 'email-unverified' ||
+      accountStatus === 'setup-required' ||
+      isPasswordRecovery ||
+      isCallbackProcessing ||
+      isPendingAuthCallback ||
+      isAuthCallbackRoute(pathname));
+
   if ((!fontsLoaded && !fontError) || isInitializing) {
     return null;
   }
@@ -128,20 +149,6 @@ function RootLayoutContent({
   if (!isDetailOverlay) {
     previousScreenStatusStyle.current = statusBarStyle;
   }
-
-  const canAccessAuthenticatedRoutes =
-    isSigningOut ||
-    isDevelopmentBypass ||
-    (isAuthenticated && accountStatus === 'ready' && !isPasswordRecovery);
-  const canAccessPublicRoutes =
-    !isSigningOut &&
-    !isDevelopmentBypass &&
-    (!isAuthenticated ||
-      accountStatus === 'email-unverified' ||
-      accountStatus === 'setup-required' ||
-      isPasswordRecovery ||
-      isCallbackProcessing ||
-      isAuthCallbackRoute(pathname));
 
   return (
     <SafeAreaProvider>

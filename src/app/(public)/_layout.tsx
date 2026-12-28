@@ -1,12 +1,17 @@
 import { Stack, usePathname } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthDecorations } from '@/components/auth-background';
 import { useAuth } from '@/providers/auth-provider';
-import { isAuthCallbackRoute } from '@/utils/auth-route-access';
+import {
+  hasPendingAuthCallbackLink,
+  isAuthCallbackRoute,
+} from '@/utils/auth-route-access';
 
 export default function PublicLayout() {
   const pathname = usePathname();
+  const linkingUrl = Linking.useLinkingURL();
   const {
     accountStatus,
     isAuthenticated,
@@ -23,9 +28,10 @@ export default function PublicLayout() {
     !isPasswordRecovery;
   const isRecoveryFlow = isAuthenticated && isPasswordRecovery;
   const isCallbackActive = isAuthCallbackRoute(pathname);
+  const isPendingAuthCallback = hasPendingAuthCallbackLink(linkingUrl);
   const isCompleteAccount =
     isAuthenticated && accountStatus === 'ready' && !isPasswordRecovery;
-  const fallbackRoute = isCallbackProcessing || isCallbackActive
+  const fallbackRoute = isCallbackProcessing || isCallbackActive || isPendingAuthCallback
     ? 'auth/callback'
     : isRecoveryFlow
       ? 'new-password'
@@ -36,6 +42,7 @@ export default function PublicLayout() {
           : isCompleteAccount
             ? 'index'
             : 'welcome';
+
   const decorationVariant =
     pathname === '/welcome'
       ? 'welcome'
@@ -78,6 +85,7 @@ export default function PublicLayout() {
             isEmailUnverified ||
             isProfileSetupRequired ||
             isRecoveryFlow ||
+            isPendingAuthCallback ||
             isCallbackActive ||
             isCallbackProcessing
           }
