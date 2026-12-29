@@ -74,6 +74,38 @@ transactional functions that preserve current-state/History consistency.
 Stats writes likewise use controlled functions or trusted server logic.
 Storage objects require separate ownership policies.
 
+## Reusable private-image handling pattern
+
+Phase 5.4 review media establishes the reusable baseline for future private
+image features (for example Phase 5.5 Inventory):
+
+- Selection/validation:
+  - Use `src/lib/review-editor.ts` + `src/lib/review-image-storage.ts`.
+  - Accept only JPEG/PNG/WebP and enforce the 5 MB max before upload.
+- Upload path contract:
+  - Store bucket-relative paths in table rows (never public URLs).
+  - Canonical object path: `{user_id}/{entity_id}/{unique_filename}.{ext}`.
+- React Native upload:
+  - Read local asset URI with `fetch(uri)` + `arrayBuffer()`.
+  - Upload binary payload via `supabase.storage.from(bucket).upload(...)`.
+- Display:
+  - Resolve private objects with signed URLs (`src/lib/review-image-url.ts`).
+  - Keep database rows as bucket-relative paths; signed URLs are runtime-only.
+- Replacement/removal lifecycle:
+  - Replace: upload new object -> update row path -> delete old object.
+  - Remove: set row path `NULL` -> delete prior object.
+  - Delete entity: delete row/entity through repository flow, then best-effort
+    object cleanup.
+- Policy dependency:
+  - Replacement/deletion cleanup depends on owner-scoped Storage `SELECT` + `DELETE`.
+  - Review-image policies are defined by
+    `supabase/migrations/20261228200500_add_review_image_storage.sql` and
+    `supabase/migrations/20261229013000_add_review_image_owner_select_policy.sql`.
+- Failure behavior:
+  - Never silently treat cleanup failures as full success.
+  - Preserve the successful primary mutation (for example saved review update),
+    return explicit partial-failure messaging, and avoid destructive rollback.
+
 ## Supabase client foundation
 
 The shared typed client lives in `src/lib/supabase.ts` and uses

@@ -1,8 +1,7 @@
 import { getContentMedia } from '@/mocks/content-media';
 import { supabase } from '@/lib/supabase';
-import type { Enums } from '@/types/database.types';
+import type { Enums, Tables } from '@/types/database.types';
 import type { DifficultyLevel, PatternPreview } from '@/types/pattern-preview';
-import type { Tables } from '@/types/database.types';
 import type { ContinueTutorialPreview, TutorialPreview } from '@/types/tutorial-preview';
 import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
@@ -419,11 +418,15 @@ async function fetchTutorialReviewSummaries(tutorialIds: readonly string[]) {
 
 function createLookupMap<T, TValue>(
   rows: readonly T[],
-  getId: (row: T) => string,
+  getId: (row: T) => string | null | undefined,
   mapValue: (row: T) => TValue,
 ) {
   return rows.reduce((lookup, row) => {
-    lookup.set(getId(row), mapValue(row));
+    const id = getId(row);
+    if (!id) {
+      return lookup;
+    }
+    lookup.set(id, mapValue(row));
     return lookup;
   }, new Map<string, TValue>());
 }

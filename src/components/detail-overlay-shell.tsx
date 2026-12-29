@@ -22,6 +22,8 @@ type DetailOverlayShellProps = {
   backAccessibilityLabel: string;
   onBack: (closeAfterAnimation: CloseAfterAnimation) => void;
   onDismiss: () => void;
+  onRequestDismiss?: (closeAfterAnimation: CloseAfterAnimation) => void;
+  headerRightAction?: ReactNode;
   children: ReactNode;
   preferredHeight: number;
   minimumHeight?: number;
@@ -36,6 +38,8 @@ export function DetailOverlayShell({
   backAccessibilityLabel,
   onBack,
   onDismiss,
+  onRequestDismiss,
+  headerRightAction,
   children,
   preferredHeight,
   minimumHeight = 0,
@@ -170,7 +174,13 @@ export function DetailOverlayShell({
         <Pressable
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          onPress={() => closeAfterAnimation()}
+          onPress={() => {
+            if (onRequestDismiss) {
+              onRequestDismiss(closeAfterAnimation);
+              return;
+            }
+            closeAfterAnimation();
+          }}
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
@@ -195,6 +205,7 @@ export function DetailOverlayShell({
             backButtonRef={backButtonRef}
             horizontalPadding={0}
             onBack={handleBack}
+            rightAction={headerRightAction}
             title={title}
             titleLines={2}
           />

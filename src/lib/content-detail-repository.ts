@@ -1,5 +1,6 @@
 import { getContentMedia } from '@/mocks/content-media';
 import { supabase } from '@/lib/supabase';
+import { resolveReviewImageForDisplay } from '@/lib/review-image-url';
 import {
   normalizeAverageRating,
   normalizeDifficulty,
@@ -8,6 +9,7 @@ import {
 import type { Enums, Tables } from '@/types/database.types';
 import type { PatternDetail, PatternDetailStatus } from '@/types/pattern-detail';
 import type { PublicationStatus } from '@/types/publication-status';
+import type { Review } from '@/types/review';
 import type { TutorialDetail, TutorialDetailStatus } from '@/types/tutorial-detail';
 import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
@@ -68,6 +70,11 @@ type UserTutorialStateRow = Pick<
   Tables<'user_tutorials'>,
   'status' | 'percent_progress' | 'saved_at'
 >;
+type ReviewRow = Pick<
+  Tables<'reviews'>,
+  'id' | 'user_id' | 'rating' | 'review_text' | 'created_at' | 'image_path'
+>;
+type PublicProfileRow = Pick<Tables<'public_profiles'>, 'id' | 'username'>;
 
 export type PatternDetailContent = {
   detail: PatternDetail;
@@ -108,6 +115,8 @@ export async function fetchPatternDetailContent(
     throw new Error('Missing discover pattern review summary for readable content.');
   }
 
+  const reviews = await fetchPatternReviews(patternId, userId);
+
   const detailStatus = mapDetailStatus(userState?.status ?? 'NOT_STARTED');
   const percentProgress = normalizeDetailProgress(
     detailStatus,
@@ -129,7 +138,7 @@ export async function fetchPatternDetailContent(
       type: projectSubtype ?? projectType ?? 'Unknown project type',
       difficulty: normalizeDifficulty(pattern.difficulty),
       description: pattern.description ?? '',
-      reviews: [],
+      reviews,
       aggregateRating: normalizeAverageRating(reviewSummary.average_rating) ?? 0,
       reviewCount: normalizeReviewCount(reviewSummary.review_count),
       media: getContentMedia('pattern', pattern.id),
@@ -170,6 +179,8 @@ export async function fetchTutorialDetailContent(
     throw new Error('Missing discover tutorial review summary for readable content.');
   }
 
+  const reviews = await fetchTutorialReviews(tutorialId, userId);
+
   const detailStatus = mapDetailStatus(userState?.status ?? 'NOT_STARTED');
   const percentProgress = normalizeDetailProgress(
     detailStatus,
@@ -192,7 +203,7 @@ export async function fetchTutorialDetailContent(
       description: tutorial.description ?? '',
       aggregateRating: normalizeAverageRating(reviewSummary.average_rating) ?? 0,
       reviewCount: normalizeReviewCount(reviewSummary.review_count),
-      reviews: [],
+      reviews,
       media: getContentMedia('tutorial', tutorial.id),
       status: detailStatus,
       percentProgress,
@@ -329,6 +340,92 @@ async function fetchUserTutorialState(userId: string, tutorialId: string) {
   }
 
   return (data as UserTutorialStateRow | null) ?? null;
+}
+
+async function fetchPatternReviews(patternId: string, userId: string) {
+  const { data, error } = await supabase
+    .from('reviews')
+    .select('id, user_id, rating, review_text, created_at, image_path')
+    .eq('pattern_id', patternId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load pattern reviews: ${error.message}`);
+  }
+
+  return mapReviews((data as ReviewRow[]) ?? [], userId);
+}
+
+async function fetchTutorialReviews(tutorialId: string, userId: string) {
+  const { data, error } = await supabase
+    .from('reviews')
+    .select('id, user_id, rating, review_text, created_at, image_path')
+    .eq('tutorial_id', tutorialId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load tutorial reviews: ${error.message}`);
+  }
+
+  return mapReviews((data as ReviewRow[]) ?? [], userId);
+}
+
+async function fetchPublicProfilesByIds(userIds: readonly string[]) {
+  if (userIds.length === 0) {
+    return new Map<string, string>();
+  }
+
+  const { data, error } = await supabase
+    .from('public_profiles')
+    .select('id, username')
+    .in('id', [...userIds]);
+
+  if (error) {
+    throw new Error(`Failed to load review author profiles: ${error.message}`);
+  }
+
+  return ((data as PublicProfileRow[]) ?? []).reduce((lookup, row) => {
+    if (row.id) {
+      lookup.set(row.id, row.username ?? 'Anonymous User');
+    }
+    return lookup;
+  }, new Map<string, string>());
+}
+
+async function mapReviews(reviewRows: readonly ReviewRow[], userId: string): Promise<Review[]> {
+  const uniqueAuthorIds = Array.from(
+    new Set(reviewRows.map((row) => row.user_id)),
+  );
+  const usernamesById = await fetchPublicProfilesByIds(uniqueAuthorIds);
+
+  return Promise.all(reviewRows.map(async (row) => {
+    const text = row.review_text?.trim() ?? '';
+    const image = await resolveReviewImageForDisplay(row.image_path);
+    return {
+      reviewId: row.id,
+      userId: row.user_id,
+      username: usernamesById.get(row.user_id) ?? 'Anonymous User',
+      rating: Number(row.rating),
+      text: text.length > 0 ? text : undefined,
+      imagePath: row.image_path ?? null,
+      image,
+      date: formatReviewDate(row.created_at),
+      isOwnedByCurrentUser: row.user_id === userId,
+    } satisfies Review;
+  }));
+}
+
+function formatReviewDate(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Unknown date';
+  }
+
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 function mapDetailStatus(

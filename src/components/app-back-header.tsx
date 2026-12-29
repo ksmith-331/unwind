@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentRef, Ref } from 'react';
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
@@ -18,6 +18,7 @@ type AppBackHeaderProps = {
   titleLines?: 1 | 2;
   backButtonRef?: Ref<ComponentRef<typeof Pressable>>;
   horizontalPadding?: number;
+  rightAction?: ReactNode;
 };
 
 export function AppBackHeader({
@@ -27,6 +28,7 @@ export function AppBackHeader({
   titleLines = 1,
   backButtonRef,
   horizontalPadding = theme.spacing[2],
+  rightAction,
 }: AppBackHeaderProps) {
   return (
     <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
@@ -52,6 +54,7 @@ export function AppBackHeader({
         variant="heading3">
         {title}
       </AppText>
+      {rightAction ? <View style={styles.rightAction}>{rightAction}</View> : null}
     </View>
   );
 }
@@ -71,7 +74,13 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     marginLeft: theme.spacing[1],
-    paddingRight: theme.spacing[4],
+    paddingRight: theme.spacing[2],
+  },
+  rightAction: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+    minWidth: 48,
   },
   pressed: {
     opacity: 0.65,

@@ -1,6 +1,6 @@
 begin;
 
-select extensions.plan(29);
+select extensions.plan(33);
 
 select extensions.ok(
   to_regclass('public.reviews') is not null,
@@ -70,6 +70,12 @@ select extensions.is(
       'type', 'timestamp with time zone',
       'nullable', 'NO',
       'default', 'now()'
+    ),
+    jsonb_build_object(
+      'name', 'image_path',
+      'type', 'text',
+      'nullable', 'YES',
+      'default', null
     )
   ),
   'reviews columns have the expected types and nullability'
@@ -223,11 +229,78 @@ select extensions.ok(
 
 select extensions.ok(
   (
-    select review_text is null
+    select review_text is null and image_path is null
     from public.reviews
     where pattern_id = '00000000-0000-0000-0000-000000002201'
   ),
-  'review_text accepts NULL'
+  'review_text and image_path accept NULL'
+);
+
+insert into public.reviews (id, user_id, pattern_id, rating, image_path)
+values (
+  '00000000-0000-0000-0000-000000002601',
+  '00000000-0000-0000-0000-000000002002',
+  '00000000-0000-0000-0000-000000002202',
+  4.0,
+  '00000000-0000-0000-0000-000000002002/00000000-0000-0000-0000-000000002601/review-photo.webp'
+);
+
+select extensions.ok(
+  exists (
+    select 1
+    from public.reviews
+    where id = '00000000-0000-0000-0000-000000002601'
+      and image_path = '00000000-0000-0000-0000-000000002002/00000000-0000-0000-0000-000000002601/review-photo.webp'
+  ),
+  'image_path accepts the canonical owner/review path'
+);
+
+select extensions.throws_ok(
+  $query$
+    insert into public.reviews (id, user_id, pattern_id, rating, image_path)
+    values (
+      '00000000-0000-0000-0000-000000002602',
+      '00000000-0000-0000-0000-000000002002',
+      '00000000-0000-0000-0000-000000002202',
+      4.0,
+      '00000000-0000-0000-0000-000000002003/00000000-0000-0000-0000-000000002602/review-photo.webp'
+    )
+  $query$,
+  '23514',
+  'new row for relation "reviews" violates check constraint "reviews_image_path_format_check"',
+  'image_path must use the review author as the first path segment'
+);
+
+select extensions.throws_ok(
+  $query$
+    insert into public.reviews (id, user_id, pattern_id, rating, image_path)
+    values (
+      '00000000-0000-0000-0000-000000002603',
+      '00000000-0000-0000-0000-000000002002',
+      '00000000-0000-0000-0000-000000002202',
+      4.0,
+      '00000000-0000-0000-0000-000000002002/00000000-0000-0000-0000-000000002699/review-photo.webp'
+    )
+  $query$,
+  '23514',
+  'new row for relation "reviews" violates check constraint "reviews_image_path_format_check"',
+  'image_path must use the review id as the second path segment'
+);
+
+select extensions.throws_ok(
+  $query$
+    insert into public.reviews (id, user_id, pattern_id, rating, image_path)
+    values (
+      '00000000-0000-0000-0000-000000002604',
+      '00000000-0000-0000-0000-000000002002',
+      '00000000-0000-0000-0000-000000002202',
+      4.0,
+      '00000000-0000-0000-0000-000000002002/00000000-0000-0000-0000-000000002604/review-photo.gif'
+    )
+  $query$,
+  '23514',
+  'new row for relation "reviews" violates check constraint "reviews_image_path_format_check"',
+  'image_path extension is limited to jpg, jpeg, png, and webp'
 );
 
 update public.reviews
@@ -399,6 +472,7 @@ select extensions.ok(
       and bool_or(rating = 4.5)
     from public.reviews
     where pattern_id = '00000000-0000-0000-0000-000000002202'
+      and id <> '00000000-0000-0000-0000-000000002601'
   ),
   'ratings 1, 5, and valid fractional ratings are accepted'
 );
@@ -505,15 +579,15 @@ select extensions.is(
 );
 
 select extensions.ok(
-  not exists (
+  exists (
     select 1
     from information_schema.columns
     where table_schema = 'public'
       and table_name = 'reviews'
-      and column_name in ('image_path', 'storage_path')
+      and column_name = 'image_path'
   )
   and to_regclass('public.review_media') is null,
-  'review image persistence remains absent'
+  'review image persistence uses reviews.image_path and no review_media table'
 );
 
 update public.patterns

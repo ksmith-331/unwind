@@ -1271,13 +1271,14 @@ select extensions.ok(
 select extensions.ok(
   has_column_privilege('authenticated', 'public.reviews', 'rating', 'update')
     and has_column_privilege('authenticated', 'public.reviews', 'review_text', 'update')
+    and has_column_privilege('authenticated', 'public.reviews', 'image_path', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'id', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'user_id', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'pattern_id', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'tutorial_id', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'created_at', 'update')
     and not has_column_privilege('authenticated', 'public.reviews', 'updated_at', 'update'),
-  'Review grants permit only rating and review-text updates'
+  'Review grants permit only rating, review-text, and image-path updates'
 );
 
 select extensions.throws_ok(

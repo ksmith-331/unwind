@@ -1197,6 +1197,14 @@ review_text
 ```
 
 ```text
+image_path
+  text
+  nullable
+  check: when present, must match
+         {user_id}/{review_id}/{filename}.{jpg|jpeg|png|webp}
+```
+
+```text
 created_at
   timestamptz
   not null
@@ -1242,10 +1250,16 @@ Archived content and its Reviews are excluded from ordinary public views.
   eligible `PUBLISHED`, `PUBLIC`, non-archived content. Multiple Reviews by
   the same user for the same content remain allowed.
 - Review authors may update their own `rating` and `review_text`, and may
-  delete their own Reviews. Ordinary clients must not directly change Review
-  identity, author, content references, or timestamps. The existing
-  `updated_at` trigger records edits; no separate modified timestamp is
-  required.
+  optionally update `image_path`, and may delete their own Reviews. Image
+  paths use owner/review-scoped storage keys so each Review references at most
+  one optional image. Ordinary clients must not directly change Review
+  identity, author, content references, or timestamps. The existing `updated_at`
+  trigger records edits; no separate modified timestamp is required.
+- Review images are stored in the private `review-images` Storage bucket with
+  a 5 MB limit and allowed MIME types `image/jpeg`, `image/png`, and
+  `image/webp`. Storage object write/delete permissions are owner-scoped.
+  Storage reads are gated by Review visibility so image access matches Review
+  read eligibility.
 - Trusted moderators may delete any Review. This is a future trusted/admin
   operation; do not implement a client-side moderator role. Review reporting
   and moderation workflow are deferred.
@@ -1977,10 +1991,11 @@ users.
 
 Authenticated users may create Reviews as themselves for eligible
 `PUBLISHED`, `PUBLIC`, non-archived content. Authors may update their own
-rating/review text and delete their own Reviews. Ordinary clients may not
-change Review identity, author, content references, or timestamps. Multiple
-Reviews per user/content remain allowed. Trusted moderators may delete any
-Review through future trusted/admin operations.
+rating/review text, optionally set/remove one `image_path`, and delete their
+own Reviews. Ordinary clients may not change Review identity, author, content
+references, or timestamps. Multiple Reviews per user/content remain allowed.
+Trusted moderators may delete any Review through future trusted/admin
+operations.
 
 ## Moderation
 

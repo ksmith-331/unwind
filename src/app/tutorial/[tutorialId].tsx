@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -19,19 +21,52 @@ import {
   DetailOverlayShell,
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
+import { NoticeAlert } from '@/components/notice-alert';
+import { ReviewEditorForm } from '@/components/review-editor-form';
 import { tutorialDetailContentQueryOptions } from '@/lib/content-detail-queries';
 import { useContentStateMutation } from '@/lib/content-state-mutation-hooks';
+import { invalidateReviewCaches } from '@/lib/review-cache';
+import {
+  createEmptyReviewDraft,
+  hasUnsavedReviewChanges,
+  REVIEW_IMAGE_CROP_ASPECT,
+  resolveReviewImageMutationIntent,
+  validateReviewDraftForSubmit,
+  type ReviewDraft,
+  type ReviewDraftImage,
+} from '@/lib/review-editor';
+import {
+  validateReviewImageUploadInput,
+} from '@/lib/review-image-storage';
+import { createReview, deleteReview, updateReview } from '@/lib/review-repository';
 import { useAuth } from '@/providers/auth-provider';
 import type { DetailAction, DetailActionId } from '@/types/detail-action';
+import type { Review } from '@/types/review';
 import { theme } from '@/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { resolveTutorialDetailActions } from '@/utils/tutorial-detail-actions';
 import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
-type InternalPage = 'main' | 'description' | 'reviews';
+type InternalPage =
+  | 'main'
+  | 'description'
+  | 'reviews'
+  | 'create-review'
+  | 'edit-review';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DELETE_REVIEW_DESCRIPTION =
+  'Are you sure you’d like to permanently delete you review? You will not be able to recover it later.';
+const EXIT_WITHOUT_SAVING_DESCRIPTION =
+  'Are you sure you’d like to stop editing? All unsaved changes will be lost.';
+const CREATE_REVIEW_ICON = {
+  ios: 'plus',
+  android: 'add',
+  web: 'add',
+} as const;
+
+type PendingReviewExitTarget = 'reviews' | 'dismiss-overlay' | null;
 
 export default function TutorialDetailRoute() {
   const { width, height } = useWindowDimensions();
@@ -61,7 +96,21 @@ export default function TutorialDetailRoute() {
   const [restartConfirmation, setRestartConfirmation] = useState<
     'in-progress' | 'completed' | null
   >(null);
+  const [reviewDraft, setReviewDraft] = useState<ReviewDraft>(() =>
+    createEmptyReviewDraft(),
+  );
+  const [initialReviewDraft, setInitialReviewDraft] = useState<ReviewDraft>(() =>
+    createEmptyReviewDraft(),
+  );
+  const [reviewBeingEdited, setReviewBeingEdited] = useState<Review | null>(null);
+  const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
+  const [showCompleteReviewPrompt, setShowCompleteReviewPrompt] = useState(false);
+  const [showExitWithoutSavingAlert, setShowExitWithoutSavingAlert] = useState(false);
+  const [pendingReviewExitTarget, setPendingReviewExitTarget] =
+    useState<PendingReviewExitTarget>(null);
+  const [notice, setNotice] = useState<{ title: string; description: string } | null>(null);
   const reduceMotion = useReducedMotion();
+  const queryClient = useQueryClient();
   const popupInternalWidth = Math.max(
     0,
     width - 2 * (theme.spacing[2] + theme.spacing[5]),
@@ -130,6 +179,20 @@ export default function TutorialDetailRoute() {
     [contentStateMutation.isPending, resolution],
   );
   const isLoadingTutorial = isQueryEnabled && isPending;
+  const isReviewDraftDirty = useMemo(
+    () => hasUnsavedReviewChanges(initialReviewDraft, reviewDraft),
+    [initialReviewDraft, reviewDraft],
+  );
+  const createReviewMutation = useMutation({
+    mutationFn: createReview,
+  });
+  const updateReviewMutation = useMutation({
+    mutationFn: updateReview,
+  });
+  const deleteReviewMutation = useMutation({
+    mutationFn: deleteReview,
+  });
+  const isSavingReview = createReviewMutation.isPending || updateReviewMutation.isPending;
   const unavailableReason = !isValidTutorialId
     ? 'Invalid tutorial ID.'
     : isQueryEnabled
@@ -137,15 +200,149 @@ export default function TutorialDetailRoute() {
       : 'Tutorial detail is unavailable.';
   const tutorialType = data?.projectSubtype ?? data?.projectType ?? undefined;
 
+  const resetReviewDraft = useCallback((nextDraft?: ReviewDraft) => {
+    const draft = nextDraft ?? createEmptyReviewDraft();
+    setInitialReviewDraft(draft);
+    setReviewDraft(draft);
+  }, []);
+
+  const handleReviewImagePick = useCallback(async () => {
+    const noticeTitle = page === 'edit-review' ? 'Edit Review' : 'Create Review';
+    let pickerResult: {
+      canceled: boolean;
+      assets: {
+        type?: string | null;
+        uri: string;
+        fileSize?: number;
+        mimeType?: string | null;
+      }[] | null;
+    };
+    try {
+      const imagePicker = await import('expo-image-picker');
+      pickerResult = await imagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [...REVIEW_IMAGE_CROP_ASPECT],
+        quality: 0.72,
+      });
+    } catch {
+      setNotice({
+        title: noticeTitle,
+        description:
+          'Review image selection is unavailable in this Android build. Rebuild and reinstall the development build, then try again.',
+      });
+      return;
+    }
+
+    if (pickerResult.canceled) {
+      return;
+    }
+
+    const asset = pickerResult.assets?.[0];
+    if (!asset || asset.type !== 'image') {
+      setNotice({
+        title: noticeTitle,
+        description: 'Please choose an image file for your review.',
+      });
+      return;
+    }
+
+    const image: ReviewDraftImage = {
+      uri: asset.uri,
+      mimeType: asset.mimeType?.toLowerCase() ?? null,
+      fileSize: asset.fileSize ?? null,
+    };
+    const imageValidation = validateReviewImageUploadInput(image);
+    if (imageValidation === 'file-too-large') {
+      setNotice({
+        title: noticeTitle,
+        description: 'Please choose an image smaller than 5 MB.',
+      });
+      return;
+    }
+    if (imageValidation === 'invalid-type') {
+      setNotice({
+        title: noticeTitle,
+        description: 'Please choose a JPEG, PNG, or WebP image for your review.',
+      });
+      return;
+    }
+
+    setReviewDraft((current) => ({ ...current, image }));
+  }, [page]);
+
   const handleBack = useCallback(
     (closeAfterAnimation: CloseAfterAnimation) => {
       if (page === 'main') {
         closeAfterAnimation();
+      } else if (page === 'create-review' || page === 'edit-review') {
+        if (isReviewDraftDirty) {
+          setPendingReviewExitTarget('reviews');
+          setShowExitWithoutSavingAlert(true);
+          return;
+        }
+
+        setReviewBeingEdited(null);
+        resetReviewDraft();
+        setPage('reviews');
       } else {
         setPage('main');
       }
     },
-    [page],
+    [isReviewDraftDirty, page, resetReviewDraft],
+  );
+
+  const handleReviewScrimDismiss = useCallback(
+    (closeAfterAnimation: CloseAfterAnimation) => {
+      if (page === 'create-review' || page === 'edit-review') {
+        if (isReviewDraftDirty) {
+          setPendingReviewExitTarget('dismiss-overlay');
+          setShowExitWithoutSavingAlert(true);
+          return;
+        }
+
+        closeAfterAnimation();
+        return;
+      }
+
+      closeAfterAnimation();
+    },
+    [isReviewDraftDirty, page],
+  );
+
+  const performReviewExit = useCallback(() => {
+    if (pendingReviewExitTarget === 'dismiss-overlay') {
+      setPendingReviewExitTarget(null);
+      router.dismiss();
+      return;
+    }
+
+    setPendingReviewExitTarget(null);
+    resetReviewDraft();
+    setReviewBeingEdited(null);
+    setPage('reviews');
+  }, [pendingReviewExitTarget, resetReviewDraft]);
+
+  const openCreateReview = useCallback(() => {
+    setReviewBeingEdited(null);
+    resetReviewDraft();
+    setPage('create-review');
+  }, [resetReviewDraft]);
+
+  const openEditReview = useCallback(
+    (review: Review) => {
+      const nextDraft: ReviewDraft = {
+        rating: review.rating,
+        reviewText: review.text ?? '',
+        image: review.image?.kind === 'uri'
+          ? { uri: review.image.uri, mimeType: null, fileSize: null }
+          : null,
+      };
+      setReviewBeingEdited(review);
+      resetReviewDraft(nextDraft);
+      setPage('edit-review');
+    },
+    [resetReviewDraft],
   );
 
   const runMutation = useCallback(
@@ -173,6 +370,183 @@ export default function TutorialDetailRoute() {
     [contentStateMutation, tutorial, userId],
   );
 
+  const completeAndPromptReview = useCallback(async () => {
+    try {
+      await runMutation('complete');
+      setShowCompleteReviewPrompt(true);
+    } catch {
+      // Mutation error state is already surfaced in existing UI.
+    }
+  }, [runMutation]);
+
+  const submitReview = useCallback(async () => {
+    if (!tutorial || isSavingReview) {
+      return;
+    }
+
+    const validationError = validateReviewDraftForSubmit(reviewDraft);
+    const rating = reviewDraft.rating;
+    if (validationError || rating === null) {
+      setNotice({
+        title: page === 'edit-review' ? 'Edit Review' : 'Create Review',
+        description: validationError ?? 'Please select a rating before submitting your review.',
+      });
+      return;
+    }
+
+    try {
+      if (page === 'edit-review' && reviewBeingEdited) {
+        const imageUpdate = resolveReviewImageMutationIntent({
+          existingImagePath: reviewBeingEdited.imagePath ?? null,
+          initialDraftImage: initialReviewDraft.image,
+          currentDraftImage: reviewDraft.image,
+        });
+        const updateResult = await updateReviewMutation.mutateAsync({
+          userId,
+          reviewId: reviewBeingEdited.reviewId,
+          rating,
+          reviewText: reviewDraft.reviewText,
+          imageUpdate,
+          existingImagePath: reviewBeingEdited.imagePath ?? null,
+        });
+        if (!updateResult.success) {
+          if (updateResult.reason === 'image-cleanup-failed') {
+            await invalidateReviewCaches(queryClient, {
+              userId,
+              kind: 'tutorial',
+              contentId: tutorial.tutorialId,
+            });
+            setNotice({
+              title: 'Edit Review',
+              description: updateResult.message,
+            });
+            resetReviewDraft();
+            setReviewBeingEdited(null);
+            setPage('reviews');
+            return;
+          }
+
+          setNotice({
+            title: 'Edit Review',
+            description: updateResult.message,
+          });
+          return;
+        }
+      } else {
+        const createResult = await createReviewMutation.mutateAsync({
+          userId,
+          kind: 'tutorial',
+          contentId: tutorial.tutorialId,
+          rating,
+          reviewText: reviewDraft.reviewText,
+          image: reviewDraft.image,
+        });
+        if (!createResult.success) {
+          await invalidateReviewCaches(queryClient, {
+            userId,
+            kind: 'tutorial',
+            contentId: tutorial.tutorialId,
+          });
+          setNotice({
+            title: 'Create Review',
+            description: createResult.message,
+          });
+          if (createResult.reviewId) {
+            setReviewBeingEdited({
+              reviewId: createResult.reviewId,
+              userId,
+              username: '',
+              rating,
+              text: reviewDraft.reviewText,
+              date: '',
+              imagePath: null,
+              isOwnedByCurrentUser: true,
+            });
+            setInitialReviewDraft(reviewDraft);
+            setPage('edit-review');
+          }
+          return;
+        }
+      }
+
+      await invalidateReviewCaches(queryClient, {
+        userId,
+        kind: 'tutorial',
+        contentId: tutorial.tutorialId,
+      });
+
+      setNotice({
+        title: page === 'edit-review' ? 'Edit Review' : 'Create Review',
+        description:
+          page === 'edit-review'
+            ? 'Your review was updated.'
+            : 'Your review was submitted.',
+      });
+      resetReviewDraft();
+      setReviewBeingEdited(null);
+      setPage('reviews');
+    } catch (reviewError) {
+      setNotice({
+        title: page === 'edit-review' ? 'Edit Review' : 'Create Review',
+        description: getUserFacingErrorMessage(
+          reviewError,
+          'Unable to save your review. Please try again.',
+        ),
+      });
+    }
+  }, [
+    createReviewMutation,
+    initialReviewDraft,
+    isSavingReview,
+    page,
+    queryClient,
+    resetReviewDraft,
+    reviewBeingEdited,
+    reviewDraft,
+    tutorial,
+    updateReviewMutation,
+    userId,
+  ]);
+
+  const confirmDeleteReview = useCallback(async () => {
+    if (!reviewToDelete || deleteReviewMutation.isPending || !tutorial) {
+      return;
+    }
+
+    try {
+      const deleteResult = await deleteReviewMutation.mutateAsync({
+        userId,
+        reviewId: reviewToDelete.reviewId,
+      });
+      await invalidateReviewCaches(queryClient, {
+        userId,
+        kind: 'tutorial',
+        contentId: tutorial.tutorialId,
+      });
+      if (!deleteResult.success) {
+        setNotice({
+          title: 'Delete Review',
+          description: deleteResult.message,
+        });
+        setReviewToDelete(null);
+        return;
+      }
+      setNotice({
+        title: 'Delete Review',
+        description: 'Your review was deleted.',
+      });
+      setReviewToDelete(null);
+    } catch (reviewError) {
+      setNotice({
+        title: 'Delete Review',
+        description: getUserFacingErrorMessage(
+          reviewError,
+          'Unable to delete your review. Please try again.',
+        ),
+      });
+    }
+  }, [deleteReviewMutation, queryClient, reviewToDelete, tutorial, userId]);
+
   const handleAction = useCallback(
     (action: DetailAction) => {
       if (!tutorial || contentStateMutation.isPending) {
@@ -190,7 +564,7 @@ export default function TutorialDetailRoute() {
           void runMutation('start');
           return;
         case 'complete':
-          void runMutation('complete');
+          void completeAndPromptReview();
           return;
         case 'restart':
           if (tutorial.status === 'in-progress') {
@@ -205,6 +579,7 @@ export default function TutorialDetailRoute() {
     },
     [
       contentStateMutation.isPending,
+      completeAndPromptReview,
       runMutation,
       tutorial,
     ],
@@ -215,7 +590,28 @@ export default function TutorialDetailRoute() {
       ? tutorial?.title ?? (isLoadingTutorial ? 'Tutorial details' : 'Tutorial unavailable')
       : page === 'description'
         ? 'Description'
-        : 'Reviews';
+        : page === 'reviews'
+          ? 'Reviews'
+          : page === 'create-review'
+            ? 'Create Review'
+            : 'Edit Review';
+  const headerRightAction = page === 'reviews'
+    ? (
+        <Pressable
+          accessibilityLabel="Create review"
+          accessibilityRole="button"
+          onPress={openCreateReview}
+          style={({ pressed }) => [styles.createReviewButton, pressed && styles.pressed]}>
+          <SymbolView
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            name={CREATE_REVIEW_ICON}
+            size={18}
+            tintColor={theme.colors.navigation}
+          />
+        </Pressable>
+      )
+    : undefined;
 
   return (
     <>
@@ -225,12 +621,14 @@ export default function TutorialDetailRoute() {
         }
         onBack={handleBack}
         onDismiss={() => router.dismiss()}
+        onRequestDismiss={handleReviewScrimDismiss}
         preferredHeight={
           tutorial ? Math.min(preferredHeight, maxCardHeight) : 200
         }
         minimumHeight={maxCardHeight}
         reduceMotion={reduceMotion}
         title={title}
+        headerRightAction={headerRightAction}
         actions={
           page === 'main' && tutorial && resolution.supported && resolution.actions.length > 0
             ? () => (
@@ -293,14 +691,43 @@ export default function TutorialDetailRoute() {
                 : 'No description available.'}
             </AppText>
           </ScrollView>
+        ) : page === 'reviews' ? (
+          <View style={styles.reviewsPage}>
+            {tutorial.reviews.length > 0 ? (
+              <DetailReviewList
+                onDeleteReview={setReviewToDelete}
+                onEditReview={openEditReview}
+                reviews={tutorial.reviews}
+              />
+            ) : (
+              <View style={styles.unavailable}>
+                <AppText variant="body">No reviews available yet.</AppText>
+              </View>
+            )}
+          </View>
         ) : (
-          tutorial.reviews.length > 0 ? (
-            <DetailReviewList reviews={tutorial.reviews} />
-          ) : (
-            <View style={styles.unavailable}>
-              <AppText variant="body">No reviews available yet.</AppText>
-            </View>
-          )
+          <ScrollView contentContainerStyle={styles.internalContent} showsVerticalScrollIndicator={false}>
+            <ReviewEditorForm
+              draft={reviewDraft}
+              isSubmitting={isSavingReview}
+              onChangeReviewText={(value) => {
+                setReviewDraft((current) => ({ ...current, reviewText: value }));
+              }}
+              onPickImage={() => {
+                void handleReviewImagePick();
+              }}
+              onRemoveImage={() => {
+                setReviewDraft((current) => ({ ...current, image: null }));
+              }}
+              onSelectRating={(rating) => {
+                setReviewDraft((current) => ({ ...current, rating }));
+              }}
+              onSubmit={() => {
+                void submitReview();
+              }}
+              submitLabel={page === 'edit-review' ? 'Update Review' : 'Submit Review'}
+            />
+          </ScrollView>
         )}
       </DetailOverlayShell>
       <ConfirmationAlert
@@ -355,6 +782,81 @@ export default function TutorialDetailRoute() {
         title="Restart"
         visible={restartConfirmation !== null}
       />
+      <ConfirmationAlert
+        actions={[
+          {
+            id: 'delete-review',
+            label: 'Yes',
+            loading: deleteReviewMutation.isPending,
+            onPress: async () => {
+              await confirmDeleteReview();
+            },
+          },
+          {
+            id: 'cancel-delete-review',
+            label: 'No',
+            onPress: () => setReviewToDelete(null),
+          },
+        ]}
+        description={DELETE_REVIEW_DESCRIPTION}
+        onDismiss={() => setReviewToDelete(null)}
+        title="Delete Review"
+        visible={reviewToDelete !== null}
+      />
+      <ConfirmationAlert
+        actions={[
+          {
+            id: 'confirm-complete-review-prompt',
+            label: 'Yes',
+            onPress: () => {
+              setShowCompleteReviewPrompt(false);
+              openCreateReview();
+            },
+          },
+          {
+            id: 'cancel-complete-review-prompt',
+            label: 'No',
+            onPress: () => setShowCompleteReviewPrompt(false),
+          },
+        ]}
+        description="Would you like to leave a review for this completed tutorial?"
+        onDismiss={() => setShowCompleteReviewPrompt(false)}
+        title="Leave a Review?"
+        visible={showCompleteReviewPrompt}
+      />
+      <ConfirmationAlert
+        actions={[
+          {
+            id: 'confirm-exit-without-saving',
+            label: 'Yes',
+            onPress: () => {
+              setShowExitWithoutSavingAlert(false);
+              performReviewExit();
+            },
+          },
+          {
+            id: 'cancel-exit-without-saving',
+            label: 'No',
+            onPress: () => {
+              setPendingReviewExitTarget(null);
+              setShowExitWithoutSavingAlert(false);
+            },
+          },
+        ]}
+        description={EXIT_WITHOUT_SAVING_DESCRIPTION}
+        onDismiss={() => {
+          setPendingReviewExitTarget(null);
+          setShowExitWithoutSavingAlert(false);
+        }}
+        title="Exit Without Saving"
+        visible={showExitWithoutSavingAlert}
+      />
+      <NoticeAlert
+        description={notice?.description ?? ''}
+        onAcknowledge={() => setNotice(null)}
+        title={notice?.title ?? 'Review'}
+        visible={notice !== null}
+      />
     </>
   );
 }
@@ -374,6 +876,16 @@ const styles = StyleSheet.create({
   mainPage: {
     flex: 1,
   },
+  reviewsPage: {
+    flex: 1,
+  },
+  createReviewButton: {
+    alignItems: 'center',
+    borderRadius: theme.radii.medium,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
   errorText: {
     textAlign: 'center',
   },
@@ -388,5 +900,8 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     minWidth: 140,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });
