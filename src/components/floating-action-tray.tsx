@@ -12,8 +12,9 @@ export type FloatingActionTrayProps = {
   closeButtonLabel: string;
   dismissButtonLabel: string;
   trayAccessibilityLabel: string;
-  trayTitle: string;
+  trayTitle?: string;
   actions: readonly string[];
+  onActionPress?: (action: string) => void;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -27,6 +28,7 @@ export function FloatingActionTray({
   trayAccessibilityLabel,
   trayTitle,
   actions,
+  onActionPress,
   style,
 }: FloatingActionTrayProps) {
   return (
@@ -42,13 +44,19 @@ export function FloatingActionTray({
       <View pointerEvents="box-none" style={styles.controls}>
         {isOpen && (
           <AppCard accessibilityLabel={trayAccessibilityLabel} style={styles.actionTray}>
-            <AppText style={styles.trayHeading} variant="bodySmallStrong">
-              {trayTitle}
-            </AppText>
+            {trayTitle ? (
+              <AppText style={styles.trayHeading} variant="bodySmallStrong">
+                {trayTitle}
+              </AppText>
+            ) : null}
             {actions.map((action) => (
-              <View key={action} style={styles.trayAction}>
+              <Pressable
+                accessibilityRole="button"
+                key={action}
+                onPress={() => onActionPress?.(action)}
+                style={({ pressed }) => [styles.trayAction, pressed && styles.pressed]}>
                 <AppText variant="bodySmall">{action}</AppText>
-              </View>
+              </Pressable>
             ))}
           </AppCard>
         )}

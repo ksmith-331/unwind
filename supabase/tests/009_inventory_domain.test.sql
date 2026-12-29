@@ -602,7 +602,7 @@ values
   (
     '00000000-0000-0000-0000-000000005007',
     'inventory-test/delete-cascade-path',
-    3
+    2
   );
 
 select extensions.ok(
@@ -650,7 +650,7 @@ select extensions.ok(
     from public.inventory_item_media
     where inventory_item_id = '00000000-0000-0000-0000-000000005001'
   ),
-  'display_order accepts zero and positive values'
+  'display_order accepts supported values'
 );
 
 select extensions.throws_ok(

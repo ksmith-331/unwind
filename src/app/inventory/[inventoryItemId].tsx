@@ -1,17 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { ConfirmationAlert } from '@/components/confirmation-alert';
 import { DetailActionBar } from '@/components/detail-action-bar';
 import {
   DetailOverlayShell,
   type CloseAfterAnimation,
 } from '@/components/detail-overlay-shell';
 import { InventoryDetailPresentation } from '@/components/inventory-detail-presentation';
+import { NoticeAlert } from '@/components/notice-alert';
+import { invalidateInventoryCaches } from '@/lib/inventory-cache';
+import { deleteInventoryItem } from '@/lib/inventory-repository';
 import { inventoryDetailQueryOptions } from '@/lib/inventory-queries';
 import { useAuth } from '@/providers/auth-provider';
 import { theme } from '@/theme';
@@ -22,6 +26,8 @@ import { INVENTORY_DETAIL_ACTIONS } from '@/utils/inventory-detail-actions';
 import { getUserFacingErrorMessage } from '@/utils/user-facing-error';
 
 type InternalPage = 'main' | 'notes' | 'restock';
+const DELETE_INVENTORY_ITEM_DESCRIPTION =
+  'Are you sure you’d like to permanently delete this inventory item? You will not be able to recover it later.';
 
 export default function InventoryDetailRoute() {
   const { width, height } = useWindowDimensions();
@@ -55,6 +61,8 @@ export default function InventoryDetailRoute() {
       return null;
     }
 
+    const mediaItems = Array.isArray(inventoryItem.media) ? inventoryItem.media : [];
+
     return {
       inventoryItemId: inventoryItem.id,
       title: inventoryItem.name,
@@ -65,6 +73,10 @@ export default function InventoryDetailRoute() {
       sku: inventoryItem.sku,
       quantity: inventoryItem.quantity,
       unit: inventoryItem.unit,
+      vendors: inventoryItem.vendorNames,
+      imageUris: mediaItems
+        .filter((mediaItem) => mediaItem.displayOrder > 0 && mediaItem.signedUrl)
+        .map((mediaItem) => mediaItem.signedUrl as string),
       notes: inventoryItem.notes,
       restockPreview: 'Find a store near me . . .',
       restockDetails:
@@ -75,23 +87,27 @@ export default function InventoryDetailRoute() {
   const detailErrorMessage =
     getUserFacingErrorMessage(error, 'Unable to load inventory details.');
   const [page, setPage] = useState<InternalPage>('main');
+  const [inventoryItemToDelete, setInventoryItemToDelete] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ title: string; description: string } | null>(null);
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const reduceMotion = useReducedMotion();
+  const queryClient = useQueryClient();
   const maxCardHeight = height - Math.max(insets.top + theme.spacing[5], 48);
   const popupInternalWidth = Math.max(
     0,
     width - 2 * (theme.spacing[2] + theme.spacing[5]),
   );
   const pairedMediaHeight = popupInternalWidth / 2.69;
+  const hasImages = Boolean(detail && detail.imageUris.length > 0);
   const preferredHeight =
     56 +
     theme.spacing[1] +
-    pairedMediaHeight +
+    (hasImages ? pairedMediaHeight + theme.spacing[3] : 0) +
     3 * theme.spacing[3] +
     128 +
     66 +
-    136 +
+    86 +
     64 +
     64 +
     theme.spacing[3] +
@@ -114,7 +130,54 @@ export default function InventoryDetailRoute() {
     [page],
   );
 
-  const handleAction = useCallback((_action: DetailAction) => undefined, []);
+  const deleteInventoryMutation = useMutation({
+    mutationFn: async () => {
+      if (!inventoryItemToDelete) {
+        return;
+      }
+
+      const deleteResult = await deleteInventoryItem(userId, inventoryItemToDelete);
+      if (!deleteResult.success) {
+        setNotice({
+          title: 'Delete Inventory Item',
+          description: 'Inventory item is unavailable or not owned by this account.',
+        });
+        return;
+      }
+
+      await invalidateInventoryCaches(queryClient, userId, inventoryItemToDelete);
+      setInventoryItemToDelete(null);
+      router.dismissTo('/profile/library/inventory');
+    },
+  });
+  const handleAction = useCallback(
+    (action: DetailAction) => {
+      if (!detail) {
+        return;
+      }
+
+      if (action.id === 'duplicate') {
+        router.push({
+          pathname: '/inventory/create',
+          params: { duplicateFromId: detail.inventoryItemId },
+        });
+        return;
+      }
+
+      if (action.id === 'edit') {
+        router.push({
+          pathname: '/inventory/edit/[inventoryItemId]',
+          params: { inventoryItemId: detail.inventoryItemId },
+        });
+        return;
+      }
+
+      if (action.id === 'delete') {
+        setInventoryItemToDelete(detail.inventoryItemId);
+      }
+    },
+    [detail],
+  );
   const scrollEnabled = contentHeight > bodyHeight + 1;
   const bodyContent = useMemo(() => {
     if (!isValidInventoryItemId) {
@@ -169,7 +232,7 @@ export default function InventoryDetailRoute() {
     if (page === 'notes') {
       return (
         <View style={styles.internalContent}>
-          <AppText variant="body">{detail.notes?.trim() || 'No notes added yet.'}</AppText>
+          <AppText variant="body">{detail.notes?.trim() || '-'}</AppText>
         </View>
       );
     }
@@ -179,10 +242,19 @@ export default function InventoryDetailRoute() {
         <AppText variant="body">{detail.restockDetails}</AppText>
       </View>
     );
-  }, [detail, page]);
+  }, [
+    detail,
+    detailErrorMessage,
+    isError,
+    isLoadingDetail,
+    isValidInventoryItemId,
+    page,
+    refetch,
+  ]);
 
   return (
-    <DetailOverlayShell
+    <>
+      <DetailOverlayShell
       backAccessibilityLabel={
         page === 'main' ? 'Close inventory details' : 'Back to inventory details'
       }
@@ -210,7 +282,35 @@ export default function InventoryDetailRoute() {
         showsVerticalScrollIndicator={false}>
         {bodyContent}
       </ScrollView>
-    </DetailOverlayShell>
+      </DetailOverlayShell>
+      <ConfirmationAlert
+        actions={[
+          {
+            id: 'delete-no',
+            label: 'No',
+            onPress: () => setInventoryItemToDelete(null),
+          },
+          {
+            id: 'delete-yes',
+            label: 'Yes',
+            onPress: async () => {
+              await deleteInventoryMutation.mutateAsync();
+            },
+          },
+        ]}
+        description={DELETE_INVENTORY_ITEM_DESCRIPTION}
+        onDismiss={() => setInventoryItemToDelete(null)}
+        title="Delete Inventory Item"
+        visible={inventoryItemToDelete !== null}
+      />
+      <NoticeAlert
+        description={notice?.description ?? ''}
+        onAcknowledge={() => setNotice(null)}
+        onDismiss={() => setNotice(null)}
+        title={notice?.title ?? ''}
+        visible={notice !== null}
+      />
+    </>
   );
 }
 

@@ -1367,6 +1367,15 @@ Inventory Items are private to their authenticated owner; `anon` has no access.
 
 Users may create, read, update, and delete only their own Inventory Items.
 
+### Constraints
+
+Inventory item names must be unique per owner, case-insensitively:
+
+```text
+unique index inventory_items_user_id_name_lower_key
+  on (user_id, lower(name))
+```
+
 ---
 
 ## `vendors`
@@ -1487,7 +1496,7 @@ display_order
   integer
   not null
   default 0
-  check: display_order >= 0
+  check: display_order between 0 and 2
 ```
 
 ```text
@@ -1513,6 +1522,13 @@ Authenticated users may manage media metadata only through Inventory Items
 they own. `anon` has no access.
 
 Storage itself requires separate policies using the same ownership boundary.
+
+Inventory media objects are stored in the private `inventory-images` Storage
+bucket with a 5 MB file-size limit and JPEG/PNG/WebP MIME restrictions.
+Storage object policies require owner-scoped folder paths and owner-scoped
+read/delete so clients can clean up replaced/removed files after metadata
+changes. Application writes should use canonical bucket-relative paths in the
+form `{owner_user_id}/{inventory_item_id}/{filename}.(jpg|jpeg|png|webp)`.
 
 ---
 

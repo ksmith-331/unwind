@@ -106,6 +106,37 @@ image features (for example Phase 5.5 Inventory):
   - Preserve the successful primary mutation (for example saved review update),
     return explicit partial-failure messaging, and avoid destructive rollback.
 
+## Inventory private-image lifecycle (Phase 5.5)
+
+Inventory image persistence applies the same private-image baseline with
+Inventory-specific ordering and duplication rules:
+
+- Storage and metadata contract:
+  - Bucket: private `inventory-images`.
+  - Metadata table: `public.inventory_item_media`.
+  - Canonical object path: `{user_id}/{inventory_item_id}/{unique_filename}.{ext}`.
+  - `display_order` contract:
+    - `0` = thumbnail
+    - `1` = additional image 1
+    - `2` = additional image 2
+- Create/Edit:
+  - Save the Inventory item row first.
+  - Persist image-slot changes as ordered `inventory_item_media` rows.
+  - Replacement uses new object path + metadata update, then old-object cleanup.
+  - Removal deletes metadata row first, then performs object cleanup.
+- Duplicate:
+  - Source images are prefetched in the Create-duplicate form.
+  - On save, a new Inventory row is created, then each retained source image is
+    copied into a new duplicate-owned path under the new `inventory_item_id`.
+  - Source media records/objects are never reused as canonical references for
+    the duplicate and are never deleted.
+- Delete:
+  - Deleting an Inventory item cascades metadata row deletion.
+  - Repository flow then cleans up remaining owner-scoped Storage objects.
+- Display:
+  - Runtime resolves private object paths to signed URLs.
+  - Database rows store only bucket-relative paths.
+
 ## Supabase client foundation
 
 The shared typed client lives in `src/lib/supabase.ts` and uses

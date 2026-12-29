@@ -198,6 +198,14 @@ function RootLayoutContent({
                   presentation: 'transparentModal',
                 }}
               />
+              <Stack.Screen
+                name="inventory/create"
+                options={{ presentation: 'card' }}
+              />
+              <Stack.Screen
+                name="inventory/edit/[inventoryItemId]"
+                options={{ presentation: 'card' }}
+              />
               <Stack.Screen name="creator/[userId]" />
               <Stack.Screen
                 name="workspace"

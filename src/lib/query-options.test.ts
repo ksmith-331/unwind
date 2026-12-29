@@ -8,6 +8,7 @@ import {
   inventoryCollectionQueryOptions,
   inventoryDetailQueryOptions,
   inventoryQueryKeys,
+  inventoryVendorsQueryOptions,
 } from '@/lib/inventory-queries';
 import {
   inProgressProjectsQueryOptions,
@@ -39,6 +40,7 @@ vi.mock('@/lib/history-repository', () => ({
 vi.mock('@/lib/inventory-repository', () => ({
   fetchInventoryCollectionItems: vi.fn(),
   fetchInventoryDetailItem: vi.fn(),
+  fetchInventoryVendors: vi.fn(),
 }));
 
 vi.mock('@/lib/profile-repository', () => ({
@@ -57,6 +59,7 @@ describe('query option user scoping', () => {
     expect(savedProjectsQueryOptions('').enabled).toBe(false);
     expect(historyPreviewsQueryOptions('').enabled).toBe(false);
     expect(inventoryCollectionQueryOptions('').enabled).toBe(false);
+    expect(inventoryVendorsQueryOptions('').enabled).toBe(false);
     expect(currentUserIdentityQueryOptions('').enabled).toBe(false);
     expect(userStatisticsQueryOptions('').enabled).toBe(false);
   });

@@ -8,7 +8,6 @@ import { useActiveSubTab } from '@/hooks/use-active-subtab';
 import { useSubTabSwipe } from '@/hooks/use-subtab-swipe';
 import { Screen } from '@/components/screen';
 import { SubTabs, type SubTabDefinition } from '@/components/sub-tabs';
-import { theme } from '@/theme';
 
 const LIBRARY_TABS = [
   { label: 'Inventory', route: '/profile/library/inventory' },
@@ -19,7 +18,7 @@ const LIBRARY_TABS = [
 type LibrarySection = (typeof LIBRARY_TABS)[number]['label'];
 
 const ACTIONS_BY_SECTION: Record<LibrarySection, readonly string[]> = {
-  Inventory: ['Create an inventory item', 'Add an inventory item'],
+  Inventory: ['Create an inventory item'],
   Patterns: ['Create a pattern', 'Upload a pattern'],
   Tutorials: ['Create a tutorial', 'Upload a tutorial'],
 };
@@ -115,6 +114,22 @@ export function ProfileLibraryShell() {
     });
   }, [contentOpacity, reduceMotion]);
 
+  const handleTrayActionPress = useCallback(
+    (action: string) => {
+      if (activeSection !== 'Inventory') {
+        return;
+      }
+
+      if (action !== 'Create an inventory item') {
+        return;
+      }
+
+      setIsActionTrayOpen(false);
+      router.push('/inventory/create');
+    },
+    [activeSection],
+  );
+
   return (
     <Screen
       edges={['top']}
@@ -167,10 +182,15 @@ export function ProfileLibraryShell() {
             closeButtonLabel={`Close ${activeSection.toLowerCase()} actions`}
             dismissButtonLabel={`Dismiss ${activeSection.toLowerCase()} actions`}
             isOpen={isActionTrayOpen}
+            onActionPress={handleTrayActionPress}
             onDismiss={() => setIsActionTrayOpen(false)}
             onToggle={() => setIsActionTrayOpen((open) => !open)}
-            trayAccessibilityLabel={`${activeSection} actions, coming soon`}
-            trayTitle="Coming soon"
+            trayAccessibilityLabel={
+              activeSection === 'Inventory'
+                ? 'Inventory actions'
+                : `${activeSection} actions, coming soon`
+            }
+            trayTitle={activeSection === 'Inventory' ? undefined : 'Coming soon'}
           />
         </View>
       </View>

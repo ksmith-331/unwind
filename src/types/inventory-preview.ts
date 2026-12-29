@@ -3,8 +3,6 @@ import type { ImageSourcePropType } from 'react-native';
 export type InventoryThumbnail =
   | {
       state: 'placeholder';
-      color: string;
-      strandColor: string;
     }
   | {
       state: 'image';

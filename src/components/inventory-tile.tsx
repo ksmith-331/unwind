@@ -9,8 +9,6 @@ type InventoryTileProps = {
   onPress: () => void;
 };
 
-const YARN_STRANDS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
-
 export function InventoryTile({ item, size, onPress }: InventoryTileProps) {
   const thumbnail = item.thumbnail;
 
@@ -29,12 +27,7 @@ export function InventoryTile({ item, size, onPress }: InventoryTileProps) {
         onPress={onPress}
         style={({ pressed }) => [
           styles.tile,
-          {
-            backgroundColor:
-              thumbnail.state === 'placeholder'
-                ? thumbnail.color
-                : theme.colors.surface,
-          },
+          { backgroundColor: theme.colors.surface },
           pressed && styles.pressed,
         ]}>
         {thumbnail.state === 'image' ? (
@@ -43,22 +36,15 @@ export function InventoryTile({ item, size, onPress }: InventoryTileProps) {
             resizeMode="cover"
             source={thumbnail.source}
             style={styles.thumbnail}
+            testID="inventory-thumbnail-image"
           />
         ) : (
-          <View pointerEvents="none" style={styles.thumbnail}>
-            {YARN_STRANDS.map((strand) => (
-              <View
-                key={strand}
-                style={[
-                  styles.strand,
-                  {
-                    backgroundColor: thumbnail.strandColor,
-                    top: `${strand * 14 - 28}%`,
-                    transform: [{ rotate: '-13deg' }],
-                  },
-                ]}
-              />
-            ))}
+          <View pointerEvents="none" style={styles.placeholderContainer} testID="inventory-thumbnail-placeholder">
+            <View style={styles.placeholderMotif}>
+              <View style={[styles.thread, styles.mintThread]} />
+              <View style={[styles.thread, styles.orangeThread]} />
+              <View style={[styles.thread, styles.yellowThread]} />
+            </View>
           </View>
         )}
       </Pressable>
@@ -73,8 +59,10 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.medium,
   },
   tile: {
+    alignItems: 'center',
     borderRadius: theme.radii.medium,
     flex: 1,
+    justifyContent: 'center',
     overflow: 'hidden',
   },
   thumbnail: {
@@ -82,12 +70,33 @@ const styles = StyleSheet.create({
     borderRadius: theme.radii.medium,
     overflow: 'hidden',
   },
-  strand: {
-    height: 5,
-    left: '-20%',
-    opacity: 0.62,
-    position: 'absolute',
-    width: '145%',
+  placeholderContainer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeholderMotif: {
+    alignItems: 'center',
+    gap: theme.spacing[1],
+    justifyContent: 'center',
+    transform: [{ rotate: '-35deg' }],
+    width: '84%',
+  },
+  thread: {
+    borderRadius: theme.radii.pill,
+    height: 6,
+    width: '100%',
+  },
+  mintThread: {
+    backgroundColor: theme.colors.secondaryAction,
+  },
+  orangeThread: {
+    backgroundColor: theme.colors.primaryAction,
+    width: '80%',
+  },
+  yellowThread: {
+    backgroundColor: theme.colors.highlight,
+    width: '90%',
   },
   pressed: {
     opacity: 0.82,

@@ -8,6 +8,8 @@ export type InventoryDetail = {
   sku: string | null;
   quantity: number | null;
   unit: string | null;
+  vendors: string[];
+  imageUris: string[];
   notes: string | null;
   restockPreview: string;
   restockDetails: string;

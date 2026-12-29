@@ -11,6 +11,8 @@ export const inventoryDetails: Readonly<Record<string, InventoryDetail>> = {
     sku: '117MC-E_922',
     quantity: 1,
     unit: 'skein',
+    vendors: ['Michaels', 'Amazon'],
+    imageUris: [],
     notes:
       'Use for color in orange cat pattern. Bought 3/11 at Michaels for $0.79. Goes well with DMC 938.',
     restockPreview: 'Find a store near me . . .',
