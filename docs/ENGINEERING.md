@@ -74,6 +74,66 @@ transactional functions that preserve current-state/History consistency.
 Stats writes likewise use controlled functions or trusted server logic.
 Storage objects require separate ownership policies.
 
+## Account deletion backend
+
+Account deletion uses a trusted Supabase Edge Function with service-role
+credentials. The function validates the caller JWT, derives the target account
+server-side, verifies the current password, issues a short-lived single-use
+proof, and only then executes final deletion. Client-supplied user IDs or
+client booleans indicating reauthentication are not trusted.
+
+The verification response contract is:
+
+- success: HTTP 200 with `{ step: "verify-password", proof: { proof, expiresAt } }`
+- incorrect password: HTTP 401
+- invalid/missing session: HTTP 401
+
+The confirmation response contract is:
+
+- success: HTTP 200 with `{ step: "confirm-deletion", deleted: true }`
+- retryable failure: HTTP 503 with replacement single-use proof
+- invalid/expired/reused proof: HTTP 401
+
+Database deletion is service-only and runs through trusted RPCs called by the
+Edge Function:
+
+- `issue_account_deletion_proof`
+- `consume_account_deletion_proof`
+- `perform_account_deletion_db`
+- `finalize_account_deletion`
+- `recover_account_deletion_finalization_for_user`
+
+The SQL workflow accepts a verified user ID from the Edge Function (it does
+not rely on `auth.uid()`), anonymizes retained profile/content attribution,
+removes private account data, and persists avatar/inventory cleanup paths before
+private rows are removed. Storage cleanup and Auth deletion happen after those
+paths are persisted. If finalization fails after Auth deletion, trusted
+server-side recovery completes finalization; the endpoint must not report
+successful completion until finalization is complete.
+
+`profiles.id` intentionally remains the same UUID as the former Auth identity
+but is no longer enforced by a foreign key to `auth.users`, so retained
+anonymized public contributions keep referential integrity after Auth deletion.
+
+### UnWind-Dev validation status
+
+Tested successfully end-to-end on Android against UnWind-Dev:
+
+- password verification succeeds only with correct current password
+- cancellation at confirmation performs no deletion
+- deleted account cannot sign in again
+- profile/public attribution is anonymized
+- public content retention works, including retained Reviews and review images
+- private Pattern deletion path works
+- Inventory, History, and other private rows are deleted
+- Inventory Storage images are removed
+- `account_deletion_state.completed_at` is populated on completion
+
+Not validated via destructive hosted tests in this phase:
+
+- forced mid-flight storage-provider outages during cleanup
+- forced post-Auth-delete finalization failures requiring manual recovery RPC
+
 ## Reusable private-image handling pattern
 
 Phase 5.4 review media establishes the reusable baseline for future private

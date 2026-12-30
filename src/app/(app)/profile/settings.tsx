@@ -183,6 +183,7 @@ export default function ProfileSettingsRoute() {
           <SettingsRow
             label="Delete account"
             destructive
+            onPress={() => router.push('./delete-account')}
             trailing={{ type: 'none' }}
           />
         </SettingsSection>

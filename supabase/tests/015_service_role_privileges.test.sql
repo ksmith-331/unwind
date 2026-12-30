@@ -207,6 +207,55 @@ select extensions.ok(
 );
 
 select extensions.ok(
+  has_function_privilege(
+    'service_role',
+    'public.perform_account_deletion_db(uuid,uuid)',
+    'EXECUTE'
+  )
+    and has_function_privilege(
+      'service_role',
+      'public.issue_account_deletion_proof(uuid,uuid,text,timestamptz)',
+      'EXECUTE'
+    )
+    and has_function_privilege(
+      'service_role',
+      'public.consume_account_deletion_proof(uuid,uuid,text)',
+      'EXECUTE'
+    )
+    and has_function_privilege(
+      'service_role',
+      'public.finalize_account_deletion(uuid)',
+      'EXECUTE'
+    )
+    and has_function_privilege(
+      'service_role',
+      'public.recover_account_deletion_finalization_for_user(uuid)',
+      'EXECUTE'
+    )
+    and has_function_privilege(
+      'service_role',
+      'public.recover_pending_account_deletion_finalizations(integer)',
+      'EXECUTE'
+    )
+    and not has_function_privilege(
+      'authenticated',
+      'public.perform_account_deletion_db(uuid,uuid)',
+      'EXECUTE'
+    )
+    and not has_function_privilege(
+      'authenticated',
+      'public.issue_account_deletion_proof(uuid,uuid,text,timestamptz)',
+      'EXECUTE'
+    )
+    and not has_function_privilege(
+      'authenticated',
+      'public.recover_pending_account_deletion_finalizations(integer)',
+      'EXECUTE'
+    ),
+  'account deletion RPCs remain restricted to service_role'
+);
+
+select extensions.ok(
   (
     select count(*) = 14
     from service_role_test_tables as expected

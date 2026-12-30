@@ -23,6 +23,10 @@ import { AppState } from 'react-native';
 import { recordDailyActivity } from '@/lib/statistics-repository';
 import { statisticsQueryKeys } from '@/lib/statistics-queries';
 import { supabase } from '@/lib/supabase';
+import {
+  interpretAccountDeletionVerificationResponse,
+  parseAccountDeletionProof,
+} from '@/providers/account-delete-response';
 
 const sessionRestoreError =
   'Unable to restore the saved authentication session. Please try again.';
@@ -132,6 +136,39 @@ export type EmailChangeRequestResult =
       category: EmailChangeRequestFailureCategory;
     };
 
+export type AccountDeletionProof = {
+  proof: string;
+  expiresAt: string;
+};
+
+export type AccountDeletionVerificationFailureCategory =
+  | 'invalid-credentials'
+  | 'not-authenticated'
+  | 'network'
+  | 'unexpected';
+
+export type AccountDeletionVerificationResult =
+  | { success: true; proof: AccountDeletionProof }
+  | {
+      success: false;
+      category: AccountDeletionVerificationFailureCategory;
+    };
+
+export type AccountDeletionConfirmationFailureCategory =
+  | 'proof-invalid'
+  | 'retryable'
+  | 'not-authenticated'
+  | 'network'
+  | 'unexpected';
+
+export type AccountDeletionConfirmationResult =
+  | { success: true }
+  | {
+      success: false;
+      category: AccountDeletionConfirmationFailureCategory;
+      retryProof?: AccountDeletionProof;
+    };
+
 export type AccountStatus =
   | 'signed-out'
   | 'checking'
@@ -183,6 +220,12 @@ type AuthContextValue = {
   ) => Promise<EmailChangeVerificationResult>;
   requestEmailChange: (email: string) => Promise<EmailChangeRequestResult>;
   requestPasswordReset: (email: string) => Promise<PasswordResetResult>;
+  verifyCurrentPasswordForAccountDeletion: (
+    password: string,
+  ) => Promise<AccountDeletionVerificationResult>;
+  confirmAccountDeletion: (
+    proof: string,
+  ) => Promise<AccountDeletionConfirmationResult>;
   updatePassword: (password: string) => Promise<PasswordUpdateResult>;
   resendVerification: (
     email: string,
@@ -605,6 +648,120 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     },
     [],
+  );
+
+  const verifyCurrentPasswordForAccountDeletion = useCallback(
+    async (password: string): Promise<AccountDeletionVerificationResult> => {
+      if (!session) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      const trimmedPassword = password.trim();
+      if (!trimmedPassword) {
+        return { success: false, category: 'invalid-credentials' };
+      }
+
+      const result = await invokeAccountDeleteFunction({
+        session,
+        body: {
+          step: 'verify-password',
+          password,
+        },
+      });
+      const interpreted = interpretAccountDeletionVerificationResponse(result);
+      if (interpreted.success) {
+        return interpreted;
+      }
+
+      if (interpreted.category === 'invalid-credentials' || interpreted.category === 'not-authenticated') {
+        return interpreted;
+      }
+
+      reportAuthActionFailure(
+        'Account deletion password verification',
+        interpreted.category,
+        createAccountDeleteDiagnosticsError({
+          code: interpreted.diagnosticsCode ?? 'account_delete_verify_unexpected',
+          status: interpreted.diagnosticsStatus ?? null,
+        }),
+        interpreted.diagnosticsPayloadKeys
+          ? {
+              payloadKeys: interpreted.diagnosticsPayloadKeys,
+            }
+          : undefined,
+      );
+      return interpreted;
+    },
+    [session],
+  );
+
+  const confirmAccountDeletion = useCallback(
+    async (proof: string): Promise<AccountDeletionConfirmationResult> => {
+      if (!session) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      const trimmedProof = proof.trim();
+      if (!trimmedProof) {
+        return { success: false, category: 'proof-invalid' };
+      }
+
+      const result = await invokeAccountDeleteFunction({
+        session,
+        body: {
+          step: 'confirm-deletion',
+          proof: trimmedProof,
+        },
+      });
+
+      if (result.kind === 'network-error') {
+        reportAuthActionFailure('Account deletion confirmation', 'network', result.error);
+        return { success: false, category: 'network' };
+      }
+
+      if (result.status === 200 && result.payload?.deleted === true) {
+        return { success: true };
+      }
+
+      if (
+        result.status === 503 &&
+        typeof result.payload?.retry === 'object' &&
+        result.payload.retry !== null
+      ) {
+        const retryProof = parseAccountDeletionProof(
+          result.payload.retry,
+          'proof',
+        );
+        return retryProof
+          ? {
+              success: false,
+              category: 'retryable',
+              retryProof,
+            }
+          : { success: false, category: 'retryable' };
+      }
+
+      if (
+        result.status === 401 &&
+        typeof result.payload?.error === 'string' &&
+        isDeletionAuthSessionMessage(result.payload.error)
+      ) {
+        return { success: false, category: 'not-authenticated' };
+      }
+
+      if (result.status === 401) {
+        return { success: false, category: 'proof-invalid' };
+      }
+
+      if (result.status >= 500) {
+        reportAuthActionFailure('Account deletion confirmation', 'network', result.payload);
+        return { success: false, category: 'network' };
+      }
+
+      reportAuthActionFailure('Account deletion confirmation', 'unexpected', result.payload);
+      return { success: false, category: 'unexpected' };
+    },
+    [session],
   );
 
   const verifyCurrentPasswordForEmailChange = useCallback(
@@ -1082,6 +1239,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       signIn,
       signUp,
       requestPasswordReset,
+      verifyCurrentPasswordForAccountDeletion,
+      confirmAccountDeletion,
       verifyCurrentPasswordForEmailChange,
       requestEmailChange,
       updatePassword,
@@ -1108,6 +1267,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isInitializing,
       refreshAccountStatus,
       requestPasswordReset,
+      verifyCurrentPasswordForAccountDeletion,
+      confirmAccountDeletion,
       verifyCurrentPasswordForEmailChange,
       requestEmailChange,
       resendVerification,
@@ -1129,6 +1290,92 @@ export function useAuth() {
   }
 
   return context;
+}
+
+type AccountDeleteRequestBody =
+  | { step: 'verify-password'; password: string }
+  | { step: 'confirm-deletion'; proof: string };
+
+type AccountDeleteFunctionResult =
+  | {
+      kind: 'response';
+      status: number;
+      payload: Record<string, unknown> | null;
+    }
+  | {
+      kind: 'network-error';
+      error: unknown;
+    };
+
+async function invokeAccountDeleteFunction({
+  session,
+  body,
+}: {
+  session: Session;
+  body: AccountDeleteRequestBody;
+}): Promise<AccountDeleteFunctionResult> {
+  const projectUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!projectUrl || !publishableKey || !session.access_token) {
+    return {
+      kind: 'response',
+      status: 401,
+      payload: { error: 'Session is not valid.' },
+    };
+  }
+
+  try {
+    const response = await fetch(`${projectUrl}/functions/v1/account-delete`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: publishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    let payload: Record<string, unknown> | null = null;
+    try {
+      const parsed = await response.json();
+      if (typeof parsed === 'object' && parsed !== null) {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      payload = null;
+    }
+
+    return {
+      kind: 'response',
+      status: response.status,
+      payload,
+    };
+  } catch (error) {
+    return {
+      kind: 'network-error',
+      error,
+    };
+  }
+}
+
+function createAccountDeleteDiagnosticsError({
+  code,
+  status,
+}: {
+  code: string;
+  status: number | null;
+}) {
+  return {
+    name: 'AccountDeleteResponseError',
+    code,
+    status,
+  };
+}
+
+function isDeletionAuthSessionMessage(message: string) {
+  return message.includes('Session is not valid') ||
+    message.includes('Authorization is required') ||
+    message.includes('Missing authorization');
 }
 
 function classifySignInFailure(error: unknown): SignInFailure {
@@ -1362,14 +1609,25 @@ export function getAuthCallbackIntent(url: string | null): AuthCallbackIntent {
 function getAuthErrorDiagnostics(error: unknown): AuthErrorDiagnostics {
   let status: number | null = null;
   let code: string | null = null;
+  let name = error instanceof Error ? error.name : 'UnknownError';
 
   if (isAuthError(error)) {
     status = error.status ?? null;
     code = typeof error.code === 'string' ? error.code : null;
+  } else if (typeof error === 'object' && error !== null) {
+    if ('name' in error && typeof error.name === 'string' && error.name.length > 0) {
+      name = error.name;
+    }
+    if ('status' in error && typeof error.status === 'number') {
+      status = error.status;
+    }
+    if ('code' in error && typeof error.code === 'string') {
+      code = error.code;
+    }
   }
 
   return {
-    name: error instanceof Error ? error.name : 'UnknownError',
+    name,
     status,
     code,
   };
@@ -1400,11 +1658,13 @@ function reportAuthActionFailure(
   action: string,
   category: string,
   error: unknown,
+  details?: Record<string, unknown>,
 ) {
   if (__DEV__) {
     console.warn(`Supabase ${action} failed`, {
       category,
       ...getAuthErrorDiagnostics(error),
+      ...(details ?? {}),
     });
   }
 }

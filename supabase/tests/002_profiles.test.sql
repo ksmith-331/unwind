@@ -82,31 +82,14 @@ select extensions.ok(
 );
 
 select extensions.ok(
-  exists (
+  not exists (
     select 1
     from pg_constraint as c
     where c.conrelid = 'public.profiles'::regclass
       and c.contype = 'f'
       and c.confrelid = 'auth.users'::regclass
-      and c.conkey = array[
-        (
-          select a.attnum
-          from pg_attribute as a
-          where a.attrelid = 'public.profiles'::regclass
-            and a.attname = 'id'
-        )
-      ]::smallint[]
-      and c.confkey = array[
-        (
-          select a.attnum
-          from pg_attribute as a
-          where a.attrelid = 'auth.users'::regclass
-            and a.attname = 'id'
-        )
-      ]::smallint[]
-      and c.confdeltype = 'r'
   ),
-  'id references auth.users(id) with ON DELETE RESTRICT'
+  'profiles has no foreign key to auth.users so anonymized profiles can be retained'
 );
 
 insert into auth.users (id, aud, role, email)
@@ -130,14 +113,17 @@ values
     'profiles-test-updated-at@example.invalid'
   );
 
-select extensions.throws_ok(
-  $query$
-    insert into public.profiles (id, username)
-    values ('00000000-0000-0000-0000-000000000299', 'orphan-profile')
-  $query$,
-  '23503',
-  'insert or update on table "profiles" violates foreign key constraint "profiles_id_fkey"',
-  'profiles rejects an ID with no auth.users row'
+insert into public.profiles (id, username)
+values ('00000000-0000-0000-0000-000000000299', 'orphan-profile');
+
+select extensions.ok(
+  exists (
+    select 1
+    from public.profiles
+    where id = '00000000-0000-0000-0000-000000000299'
+      and username = 'orphan-profile'
+  ),
+  'profiles permits retained anonymized rows without a matching auth.users record'
 );
 
 insert into public.profiles (id, username, avatar_path)

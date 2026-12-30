@@ -190,6 +190,8 @@ select extensions.ok(
 
 with expected_constraints(constraint_name, constraint_type) as (
   values
+    ('account_deletion_proofs_pkey', 'p'),
+    ('account_deletion_state_pkey', 'p'),
     ('history_items_pkey', 'p'),
     ('inventory_item_media_inventory_item_id_display_order_key', 'u'),
     ('inventory_item_media_inventory_item_id_storage_path_key', 'u'),
@@ -215,7 +217,7 @@ with expected_constraints(constraint_name, constraint_type) as (
 )
 select extensions.ok(
   (
-    select count(*) = 22
+    select count(*) = 24
       and bool_and(index_metadata.indisunique)
       and bool_and(index_metadata.indisvalid)
       and bool_and(index_metadata.indisready)

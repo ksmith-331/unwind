@@ -71,7 +71,7 @@ The application must not create a duplicate `authenticated_users` table.
 Application profiles use the same UUID as the corresponding Supabase Auth user:
 
 ```text
-profiles.id = auth.users.id
+profiles.id = auth.users.id (shared identifier, not a required foreign key)
 ```
 
 The application must never expose or copy authentication secrets into the
@@ -178,8 +178,6 @@ Stores the public application profile associated with a Supabase Auth identity.
 id
   uuid
   primary key
-  foreign key -> auth.users.id
-  on delete: restrict
 ```
 
 `id` is also the authenticated identity. Do not add a separate
@@ -1259,7 +1257,7 @@ Archived content and its Reviews are excluded from ordinary public views.
   a 5 MB limit and allowed MIME types `image/jpeg`, `image/png`, and
   `image/webp`. Storage object write/delete permissions are owner-scoped.
   Storage reads are gated by Review visibility so image access matches Review
-  read eligibility.
+  read eligibility (`PUBLISHED`, `PUBLIC`, non-archived reviewed content).
 - Trusted moderators may delete any Review. This is a future trusted/admin
   operation; do not implement a client-side moderator role. Review reporting
   and moderation workflow are deferred.
@@ -1689,25 +1687,58 @@ delete Reviews, History, state, or Remixes when content is archived.
 
 ## Account deletion
 
-Account deletion must be designed separately from normal content deletion.
+Account deletion is separate from normal content deletion and is implemented as
+trusted service-only workflow.
 
-Published content and its references must not be deleted through cascading
-foreign keys.
+Published/community content and its references must not be deleted through
+cascading foreign keys.
 
-A future account-deletion workflow should:
+The account-deletion workflow:
 
-1. anonymize the retained profile identity;
-2. mark authored public content as abandoned;
-3. remove or privatize user-private data according to the final privacy policy;
-4. preserve required referential records without retaining unnecessary personal
-   information.
+1. derives the target account from a verified caller JWT in a trusted edge
+   operation;
+2. requires short-lived, single-use, user-bound deletion confirmation proof
+   after password verification;
+3. consumes proof exactly once before deletion execution;
+4. anonymizes retained profile identity and marks retained authored content as
+   abandoned;
+5. removes private user data while preserving required referential records;
+6. persists cleanup metadata for retry/finalization recovery.
 
-The first Supabase implementation should use restrictive foreign keys for
-published authored content so accidental user deletion cannot cascade through
-community data.
+Published/community content is retained by restrictive foreign keys on authored
+content, Reviews, and remix relationships; account deletion must not cascade
+through these records.
 
 Profile anonymization and account deletion are trusted lifecycle operations.
 Ordinary users cannot directly delete profiles or write `is_anonymized`.
+
+Profile retention after Auth deletion is supported by design: `profiles.id`
+continues to share the same UUID value as the former Auth user, but no foreign
+key to `auth.users` is required.
+
+Implemented service-only RPCs for deletion/recovery:
+
+- `issue_account_deletion_proof`
+- `consume_account_deletion_proof`
+- `perform_account_deletion_db`
+- `finalize_account_deletion`
+- `recover_account_deletion_finalization_for_user`
+- `recover_pending_account_deletion_finalizations`
+
+Only service-role execution is allowed for deletion/finalization/recovery RPCs.
+Client roles must not call these RPCs directly.
+
+Retention/deletion behavior:
+
+- retained anonymously: published/public Patterns and Tutorials, Reviews,
+  remix relationships, and review images in `review-images`
+- deleted: Auth identity, private/draft authored rows when FK-safe, Inventory
+  rows/media, Inventory Storage images, History, Stats, saved/progress
+  relationships, and profile avatar image
+
+Review-image visibility stays policy-gated to visible reviewed content
+(`PUBLISHED`, `PUBLIC`, non-archived). Retained review images do not bypass
+review/content visibility rules.
 
 ## Physical deletion
 
