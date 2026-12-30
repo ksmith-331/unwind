@@ -448,6 +448,48 @@ separate from real authentication and database authorization.
 Expo Go and development builds do not fully reproduce the native splash screen;
 verify its presentation on a release build as well.
 
+## Phase 5.7 integration stabilization snapshot (2026-12-29)
+
+Automated validation executed locally:
+
+- `npx vitest run`: 39 files, 161 tests passed
+- `npx supabase test db`: 22 files, 639 tests passed
+- `npx tsc --noEmit`: passed
+- `npx expo lint`: passed with existing warnings only (no errors)
+- `npx supabase db lint --schema public`: no schema errors
+
+Integration/regression review focus covered:
+
+- Auth/session restore and route guards
+- Profile/Settings/Security flows
+- Email change and password recovery/update flows
+- Reviews + review-image visibility rules
+- Inventory CRUD + inventory-image storage cleanup
+- Saved/Progress/History transactional RPC behavior
+- Account deletion proof flow, anonymization, and recovery path
+- Navigation redirects for authenticated/transitional/signed-out states
+
+Confirmed fixes in this milestone:
+
+- Account-deletion password verification now parses the deployed Edge Function
+  contract (`{ step: "verify-password", proof: { proof, expiresAt } }`) and
+  no longer classifies valid HTTP 200 responses as unexpected failures.
+
+Known limitations after stabilization:
+
+- Expo Router web SSR stack-overflow issue for some Projects routes remains a
+  development-web concern (native mobile unaffected in current testing).
+- `expo lint` still reports non-blocking warnings in unrelated files; no lint
+  errors were produced.
+- Destructive hosted failure injection (for example forcing storage outages
+  mid-deletion) remains untested in UnWind-Dev.
+
+Phase 6 readiness:
+
+- Recommended to proceed with Phase 6 (Pattern/Tutorial creation).
+- No blocking integration or RLS regressions were identified in Phase 5.1–5.6
+  during this stabilization pass.
+
 ## Known development issue: Expo Router Web SSR
 
 During development with Expo SDK 58, Expo Router web server-side rendering

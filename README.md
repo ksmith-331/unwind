@@ -1,229 +1,141 @@
 # UnWind: The All-In-One Crafting App
 
-Purpose: The purpose of UnWind is to allow users of multiple experiences and backgrounds the ability to streamline their pattern discovery, tracking, and completion process by removing tedious aspects of pattern management. UnWind would contain support for several different kinds of project types based on traditional weaving artforms, including friendship bracelets, crocheting, knitting, cross-stitching, embroidery, and more. Additionally, users can create and track their materials through inventory items, keep track of how many projects they've made through various statistics. This app is also meant to build community among traditional crafters, as they can find patterns and tutorials made by others, as well as create their own.  
+The purpose of UnWind is to allow users of multiple experiences and backgrounds the ability to streamline their pattern discovery, tracking, and completion process by removing tedious aspects of pattern management. UnWind would contain support for several different kinds of project types based on traditional weaving artforms, including friendship bracelets, crocheting, knitting, cross-stitching, embroidery, and more. Additionally, users can create and track their materials through inventory items, keep track of how many projects they've made through various statistics. This app is also meant to build community among traditional crafters, as they can find patterns and tutorials made by others, as well as create their own.  
 
 The app is built with React Native, Expo, TypeScript, and Expo Router.
 
-> **Current development status:** UnWind is under active development. The current checkpoint focuses on the application's navigation, interface, content browsing, detail overlays, and mock user/content data. Supabase Auth session restoration, route protection, email/password Sign In, and Sign Out are in place. Database-backed app data, registration, profile creation, and full Pattern/Tutorial tracking and editing are not implemented.
+## Development status
+
+Currently Implemented:
+
+- Core application UI implemented based on Figma designs, including navigation, authentication, account management, content browsing, and detail overlays.
+- Authentication/session management (sign up/in/out, email verification, password reset/change)
+- Profile setup and profile/account settings flows
+- Project and tutorial informational overlays
+- Project and tutorial searching and saving
+- Project and tutorial tracking state handling and history
+- Handling and visibility of personal patterns, tutorials, and inventory items
+- Reviews with optional review images (storage-backed)
+- Inventory CRUD with image upload/replace/delete
+- Saved/Progress/History transactional state updates
+- Account deletion with password verification, single-use confirmation proof, and anonymized public retention
+- Projects, Discover, and Profile navigation with auth-aware route protection
+
+Next Implementation Steps:
+
+- Pattern and Tutorial authoring/editing/publishing flows
+- Full creator-side lifecycle controls for new content
+- Additional creation UX and moderation workflows
+
+For detailed architecture, security, and lifecycle behavior, see [ENGINEERING.md](docs/ENGINEERING.md).
 
 ---
 
-## Running the App
+## Development setup (Expo development build)
 
-### Recommended testing environment
-
-UnWind should currently be tested on a **physical Android or iOS device using Expo Go**.
-
-Web/browser testing is not recommended. The application contains mobile-specific behavior such as safe-area handling, system-bar presentation, swipe navigation, modal overlays, and phone-oriented responsive layouts. Web/browser testing may be useful for a general overview of the application, but visual glitches and web-specific errors may occur. 
+> This project uses native modules and should be tested with a **development build**, not Expo Go as the primary environment.
 
 ### Prerequisites
 
-Make sure the development computer has:
+- Node.js + npm
+- Android Studio emulator or physical Android device (and/or Xcode for iOS)
+- Expo tooling via `npx` (no global `expo-cli` required)
 
-- Node.js and npm
-- Expo-compatible project dependencies installed through npm
+### First-time setup
 
-On the mobile device, install:
-
-- **Expo Go**
-
-Expo Go is available for Android and iOS: https://expo.dev/go
-
----
-
-## First-Time Setup
-
-From the repository root, create the ignored local environment file:
-
-```powershell
-Copy-Item .env.example .env.local
-```
-
-Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in
-`.env.local` using the **UnWind-Dev** Supabase Dashboard's **Connect** dialog
-or **Project Settings > API Keys**. Use only the publishable key; never put a
-`service_role` or other secret key in Expo configuration. `.env.local` is
-ignored by Git.
-
-Then install the project dependencies:
-
-```bash
-npm install
-```
-
-After installation finishes, start the Expo development server:
-
-```bash
-npx expo start
-```
-
-Expo will display a QR code for the running project.
-
----
-
-## Opening UnWind on a Phone
-
-1. Connect the development computer and phone to the same local network.
-2. Start the project:
+1. Install dependencies:
 
    ```bash
-   npx expo start
+   npm install
    ```
 
-3. Open **Expo Go** on the phone.
-4. Scan the QR code displayed by Expo.
-5. After the JavaScript bundle and needed assets have loaded, UnWind will open on the phone.
+2. Create local env file:
 
----
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
 
-## Entering the Authenticated App During Development
+3. Configure your Supabase environment
 
-For mock testing, use the development bypass:
+   UnWind currently uses a private development Supabase project. Contributors with authorized access can obtain the required configuration from the project administrator.
 
-```text
-Welcome
-→ Sign In
-→ DEV: Continue to authenticated app
-→ Landing
-```
+   Alternatively, developers can configure their own Supabase project using the migrations and configuration included in this repository.
 
-The DEV button enables a separate in-memory route bypass. It does not create an
-account, Supabase session, or user, and does not authorize database access or
-persist across app restarts.
+   Add the following variables to `.env.local`:
 
-Real email/password Sign In uses the configured UnWind-Dev Supabase project and
-requires an account created through its normal Auth administration flow. Do
-not use production credentials.
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   - `EXPO_PUBLIC_SUPABASE_PROFILE_AVATAR_BUCKET` (optional)
 
----
+   A separate Supabase project must have the required database migrations, Storage buckets, policies, and Edge Functions configured before all application features will work.
 
-## Current Testable Areas
+4. Build/install development client (first run, or after native dependency/plugin changes):
 
-After entering through the DEV shortcut, the Landing screen provides access to the main app via the navigation bar. The three primary navigation areas are:
+   ```bash
+   npx expo run:android
+   ```
 
-- **Projects**
-- **Discover**
-- **Profile**
+   For iOS:
 
-### Projects
+   ```bash
+   npx expo run:ios
+   ```
 
-Projects contains:
-
-- **In Progress**
-- **Saved**
-- Pattern and Tutorial project tiles
-- Pattern and Tutorial detail overlays
-
-In Progress may contain both Patterns and Tutorials. Saved is independent of
-progress and can contain Not Started, In Progress, or Completed content. Guide
-to Alpha Patterns appears in both In Progress and Saved.
-
-### Discover
-
-Discover contains:
-
-- **Create**
-- **Learn**
-- My Patterns
-- Continue (tutorials)
-- My Tutorials
-- Pattern and Tutorial detail overlays
-
-### Profile
-
-Profile provides access to:
-
-- User created Inventory, Patterns, and Tutorials
-- User Stats and History
-- Settings (currently with mock implementations)
-
----
-
-## Detail Overlays
-
-Pattern, Tutorial, and Inventory items can open detail views over the current screen. These overlays currently support features such as:
-
-- descriptions
-- reviews
-- ratings
-- progress/status metadata
-- Notes and Restock information for Inventory items
-- state-dependent action bars
-
-Saved and progress actions currently update only in-memory mock state. History,
-deletion, and backend persistence are not implemented. Pattern Remix is a
-placeholder and does not copy or mutate a Pattern. These overlays have only
-been applied to a subset of visible patterns, tutorials, and inventory items.
-
----
-
-## Current Development Limitations
-
-The following systems are not yet fully implemented:
-
-- Supabase database integration
-- registration
-- password recovery and email verification
-- profile creation or lookup
-- backend data synchronization
-- persisted Save/Remove from Saved changes
-- persisted Complete/Remove/Delete actions
-- Pattern tracking
-- Pattern editing
-- Tutorial tracking/view workflows
-- Tutorial editing
-- Inventory creation/editing
-- content creation/uploads
-- review submission
-- publishing controls
-- Public/Private visibility controls
-
-Tracking and editing routes currently use placeholder implementations while the rest of the application architecture is established.
-
----
-
-## Troubleshooting Expo Go
-
-### The QR code does not connect
-
-Make sure the phone and development computer are connected to the same network, then restart Expo and scan the new QR code:
+### Start Metro for the development build
 
 ```bash
-npx expo start
+npx expo start --dev-client
 ```
 
-### The app appears to be using stale code
+Then open UnWind in the installed development client on device/emulator.
 
-Run Expo while clearing the bundler cache:
+### Reconnect / stale bundle troubleshooting
 
-```bash
-npx expo start --clear
-```
+- Restart Metro:
 
-### Dependencies are missing or broken
+  ```bash
+  npx expo start --dev-client
+  ```
 
-Run:
+- Clear Metro cache:
 
-```bash
-npm install
-```
+  ```bash
+  npx expo start --dev-client --clear
+  ```
 
-Then restart Expo:
+- If native changes were introduced, rebuild client:
 
-```bash
-npx expo start
-```
+  ```bash
+  npx expo run:android
+  ```
 
 ---
 
-## Validation
+## Supabase environment and security
 
-The primary TypeScript validation command for the current project is:
+UnWind currently targets **UnWind-Dev** for development.
+
+Only publishable/public Expo variables belong in `.env.local` (`EXPO_PUBLIC_*`).  
+Never place service-role keys, database passwords, JWT secrets, or other sensitive server credentials in Expo config, source code, or committed env files.
+
+---
+
+## Validation commands
+
+Run these before merge/deploy decisions:
 
 ```bash
+npx vitest run
+npx supabase test db
+npx supabase db lint --schema public
 npx tsc --noEmit
+npx expo lint
 ```
 
-The project should complete the command without TypeScript errors.
-
 ---
+
+## Current limitations
+
+- Pattern and Tutorial creation, editing, and publishing are still under development.
+- Some advanced creator and moderation functionality is not yet implemented.
+- Development and testing currently prioritize Android; web support is limited.
